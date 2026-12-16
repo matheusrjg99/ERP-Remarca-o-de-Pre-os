@@ -1,13 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import LogoSophon from '../../components/LogoSophon';
 import UserAvatar from '../../components/UserAvatar';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useNavigate } from 'react-router-dom';
+import { nonConformitiesService } from '@/services';
 
 export default function AppSelector({ onSelectRemarcacao, onLogout }) {
   const navigate = useNavigate(); 
   const usuarioLogado = localStorage.getItem('usuario') || 'Usuário';
   const { canAny, loading } = usePermissions();
+
+  // Todo usuário com colaborador vinculado acessa NC (ao menos a auto-delação)
+  const [temColaboradorVinculado, setTemColaboradorVinculado] = useState(false);
+  useEffect(() => {
+    nonConformitiesService.getAutoDelacaoContexto()
+      .then(() => setTemColaboradorVinculado(true))
+      .catch(() => setTemColaboradorVinculado(false));
+  }, []);
 
   // Definição dos apps
   // - `modulo`: se definido, o app exige permissão para acesso (mas sempre aparece)
@@ -62,6 +71,7 @@ export default function AppSelector({ onSelectRemarcacao, onLogout }) {
   const temAcessoModulo = (app) => {
     if (!app.modulo) return true;
     if (loading) return true; // enquanto carrega, não bloqueia visualmente
+    if (app.modulo === 'nc' && temColaboradorVinculado) return true;
     // Usa o `usePermissions` para pegar o array de permissions
     return permissionsHasModule(app.modulo);
   };

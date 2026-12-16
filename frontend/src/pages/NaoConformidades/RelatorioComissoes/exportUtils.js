@@ -504,9 +504,11 @@ export const exportarParaPDF = (dados, mes, ano, formatarMoeda, percentuais = { 
                 const valorDinheiro = salarioFinal * ((percentuais?.percentualDinheiro || 0) / 100);
                 const ncsFormatado = (() => {
                   const p = item.total_ncs_proprias || 0;
+                  const a = item.total_ncs_autodelacao || 0;
                   const s = item.total_ncs_subordinados || 0;
-                  if (s === 0) return `${p}`;
-                  return `${p} + ${s} sub${s > 1 ? 's' : ''}`;
+                  const base = a > 0 ? `${p} (${a} auto)` : `${p}`;
+                  if (s === 0) return base;
+                  return `${base} + ${s} sub${s > 1 ? 's' : ''}`;
                 })();
 
                 return `

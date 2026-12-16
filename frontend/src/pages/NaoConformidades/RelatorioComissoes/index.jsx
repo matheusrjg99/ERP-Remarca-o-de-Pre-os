@@ -35,9 +35,11 @@ export default function RelatorioComissoes() {
 
   const formatarNCs = (item) => {
     const proprias = item.total_ncs_proprias || 0;
+    const auto = item.total_ncs_autodelacao || 0;
     const subs = item.total_ncs_subordinados || 0;
-    if (subs === 0) return `${proprias}`;
-    return `${proprias} + ${subs} sub${subs > 1 ? 's' : ''}`;
+    const base = auto > 0 ? `${proprias} (${auto} auto)` : `${proprias}`;
+    if (subs === 0) return base;
+    return `${base} + ${subs} sub${subs > 1 ? 's' : ''}`;
   };
 
   // ============================================================
@@ -311,6 +313,9 @@ export default function RelatorioComissoes() {
                                         <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">NCs:</span>
                                         <span className={`text-xs font-black ${sub.total_ncs > 0 ? 'text-amber-500' : 'text-zinc-600'}`}>
                                           {sub.total_ncs}
+                                          {(sub.total_ncs_autodelacao || 0) > 0 && (
+                                            <span className="text-emerald-400 font-bold"> ({sub.total_ncs_autodelacao} auto)</span>
+                                          )}
                                         </span>
                                       </div>
                                       <div className="flex items-center gap-2 min-w-[100px] justify-end">

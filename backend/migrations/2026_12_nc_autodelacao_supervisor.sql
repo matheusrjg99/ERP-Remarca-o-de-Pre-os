@@ -8,7 +8,8 @@
 --   1. nao_conformidades_v2.responsavel_id   -> supervisor responsável pela NC (NULL = regra antiga)
 --   2. nao_conformidades_v2.auto_delacao     -> 1 quando o próprio colaborador declarou o erro
 --   3. comissoes_config.percentual_desconto_autodelacao -> % reduzido (NULL = sem redução)
---   4. Permissões: nc:visualizar_todos, nc:autodelatar (não atribuídas a nenhum cargo)
+--   4. Permissão nc:visualizar_todos (não atribuída a nenhum cargo)
+--      Auto-delação NÃO depende de permissão: liberada a todo usuário com colaborador vinculado.
 -- ============================================================
 
 SET ANSI_NULLS ON;
@@ -85,11 +86,14 @@ BEGIN
     PRINT 'Permissão nc:visualizar_todos inserida.';
 END
 
-IF NOT EXISTS (SELECT 1 FROM dbo.permissoes WHERE codigo = 'nc:autodelatar')
+-- Versão anterior desta migration criava 'nc:autodelatar'; não é mais usada.
+IF EXISTS (SELECT 1 FROM dbo.permissoes WHERE codigo = 'nc:autodelatar')
 BEGIN
-    INSERT INTO dbo.permissoes (codigo, descricao, modulo)
-    VALUES ('nc:autodelatar', 'Registrar auto-delação (declarar o próprio erro)', 'nao_conformidades');
-    PRINT 'Permissão nc:autodelatar inserida.';
+    DELETE cp FROM dbo.cargo_permissoes cp
+    INNER JOIN dbo.permissoes p ON cp.permissao_id = p.id
+    WHERE p.codigo = 'nc:autodelatar';
+    DELETE FROM dbo.permissoes WHERE codigo = 'nc:autodelatar';
+    PRINT 'Permissão obsoleta nc:autodelatar removida.';
 END
 GO
 

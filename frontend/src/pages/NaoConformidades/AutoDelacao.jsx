@@ -1,17 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Save, User, FileText, Calendar, ShieldCheck } from 'lucide-react';
-import Can from '../../components/Can';
 import SupervisorSelect from './SupervisorSelect';
 import { nonConformitiesService } from '@/services';
 import { error as logError } from '@/utils/logger';
 
 /**
  * Auto-delação: o próprio colaborador declara o erro.
+ * Liberada para todo usuário com colaborador vinculado (sem permissão específica).
  * O desconto usa o "% Auto-delação" configurado (menor que o normal).
+ *
+ * Props:
+ *  - contexto: { colaborador_id, nome_colaborador, supervisores[] } (carregado pelo index)
  */
-export default function AutoDelacao({ aoSalvar }) {
-  const [contexto, setContexto] = useState(null);
-  const [erroContexto, setErroContexto] = useState('');
+export default function AutoDelacao({ contexto, aoSalvar }) {
   const [descricao, setDescricao] = useState('');
   const [dataOcorrencia, setDataOcorrencia] = useState('');
   const [responsavelId, setResponsavelId] = useState('');
@@ -21,15 +22,6 @@ export default function AutoDelacao({ aoSalvar }) {
     if (!n) return '';
     return n.toLowerCase().split(' ').map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
   };
-
-  useEffect(() => {
-    nonConformitiesService.getAutoDelacaoContexto()
-      .then(setContexto)
-      .catch((err) => {
-        logError("Erro ao carregar auto-delação:", err);
-        setErroContexto(err?.response?.data?.detail || 'Não foi possível carregar seus dados.');
-      });
-  }, []);
 
   const supervisores = contexto?.supervisores || [];
   const precisaSupervisor = supervisores.length > 1;
@@ -60,7 +52,6 @@ export default function AutoDelacao({ aoSalvar }) {
   };
 
   return (
-    <Can permission="nc:autodelatar" fallback={null}>
       <div className="max-w-2xl mx-auto pt-6 animate-in fade-in duration-300">
         <div className="bg-[#0f0f11] border border-white/10 w-full rounded-[32px] overflow-hidden shadow-2xl flex flex-col">
 
@@ -77,10 +68,8 @@ export default function AutoDelacao({ aoSalvar }) {
             </div>
           </div>
 
-          {erroContexto ? (
-            <div className="p-10 text-center text-sm text-zinc-400">{erroContexto}</div>
-          ) : !contexto ? (
-            <div className="p-10 text-center text-zinc-500 text-xs font-black uppercase tracking-widest animate-pulse">Carregando...</div>
+          {!contexto ? (
+            <div className="p-10 text-center text-sm text-zinc-400">Nenhum colaborador vinculado ao seu usuário.</div>
           ) : (
             <>
               <div className="p-8 flex flex-col gap-6 bg-black/20">
@@ -151,6 +140,5 @@ export default function AutoDelacao({ aoSalvar }) {
           )}
         </div>
       </div>
-    </Can>
   );
 }

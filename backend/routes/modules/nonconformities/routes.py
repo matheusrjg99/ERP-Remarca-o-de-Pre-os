@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List, Optional
 
-from auth.seguranca import requer_permissao, verificar_hierarquia_permissao
+from auth.seguranca import requer_permissao, verificar_hierarquia_permissao, get_current_user
 from .schemas import (
     NaoConformidade,
     NaoConformidadeCreate,
@@ -156,8 +156,12 @@ async def listar_supervisores_colaborador(colaborador_id: int):
 
 
 @router.get("/auto-delacao/contexto", response_model=AutoDelacaoContexto)
-async def contexto_auto_delacao(current_user: dict = Depends(requer_permissao("nc:autodelatar"))):
-    """Colaborador vinculado ao usuário logado + seus supervisores"""
+async def contexto_auto_delacao(current_user: dict = Depends(get_current_user)):
+    """Colaborador vinculado ao usuário logado + seus supervisores.
+
+    Auto-delação é liberada por padrão para todo usuário com colaborador vinculado
+    (não depende de permissão). 404 quando não há vínculo.
+    """
     colab = await NaoConformidadeService.buscar_colaborador_do_usuario(current_user.get("usuario_id"))
     if not colab:
         raise HTTPException(status_code=404, detail="Nenhum colaborador vinculado ao seu usuário")
@@ -173,9 +177,10 @@ async def contexto_auto_delacao(current_user: dict = Depends(requer_permissao("n
 @router.post("/auto-delacao", response_model=NaoConformidade, status_code=status.HTTP_201_CREATED)
 async def criar_auto_delacao(
     dados: AutoDelacaoCreate,
-    current_user: dict = Depends(requer_permissao("nc:autodelatar"))
+    current_user: dict = Depends(get_current_user)
 ):
-    """O próprio colaborador declara o erro (desconto com percentual reduzido)"""
+    """O próprio colaborador declara o erro (desconto com percentual reduzido).
+    Liberado para todo usuário com colaborador vinculado."""
     colab = await NaoConformidadeService.buscar_colaborador_do_usuario(current_user.get("usuario_id"))
     if not colab:
         raise HTTPException(status_code=404, detail="Nenhum colaborador vinculado ao seu usuário")

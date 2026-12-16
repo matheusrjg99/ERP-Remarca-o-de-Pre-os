@@ -129,7 +129,7 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
       <div className="w-full h-full flex flex-col animate-in fade-in duration-500">
         
         {/* MINHA COMISSÃO BAR - ADICIONADO AQUI */}
-        <MinhaComissaoBar mes={mes} ano={ano} />
+        <MinhaComissaoBar mes={mes} ano={ano} atualizarEm={registros} />
         
         {/* HEADER: RESUMO (ESQUERDA) E FILTROS (DIREITA) */}
         <div className="flex flex-col lg:flex-row justify-between items-center gap-4 mb-6 bg-[#09090b] p-5 rounded-2xl border border-zinc-800/50 shadow-sm">
@@ -253,11 +253,6 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
                           <span className="text-sm font-black text-zinc-200 uppercase tracking-tight">
                             {tratarNome(reg.nome_colaborador)}
                           </span>
-                          {reg.nome_responsavel && (
-                            <span className="block text-[10px] font-bold text-zinc-500 mt-1" title="Supervisor responsável">
-                              Sup.: {tratarNome(reg.nome_responsavel)}
-                            </span>
-                          )}
                         </td>
                         
                         {/* OCORRÊNCIA */}

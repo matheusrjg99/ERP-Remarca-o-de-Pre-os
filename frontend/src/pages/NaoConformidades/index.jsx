@@ -16,17 +16,21 @@ import ConfiguracaoComissoes from './ConfiguracaoComissoes';
 // Componentes Universais do Sophon
 import LogoSophon from '../../components/LogoSophon'; 
 import UserAvatar from '../../components/UserAvatar';
-import Can, { CanModule } from '../../components/Can';
+import Can from '../../components/Can';
 
 export default function NaoConformidades() {
   const navigate = useNavigate();
-  const { can, canAny, loading: permissionsLoading } = usePermissions();
+  const { can, permissions, loading: permissionsLoading } = usePermissions();
   const [abaAtiva, setAbaAtiva] = useState('consulta');
   const [mes, setMes] = useState(new Date().getMonth() + 1);
   const [ano, setAno] = useState(new Date().getFullYear());
   const [registros, setRegistros] = useState([]);
   const [colaboradores, setColaboradores] = useState([]);
   const [loading, setLoading] = useState(true);
+  // Auto-delação: liberada para todo usuário com colaborador vinculado
+  const [contextoAutoDelacao, setContextoAutoDelacao] = useState(null);
+  const podeAutoDelatar = !!contextoAutoDelacao;
+  const temPermissaoModulo = Array.isArray(permissions) && permissions.some(p => typeof p === 'string' && p.startsWith('nc:'));
 
   // Puxando o nome do usuário logado (igual na remarcação)
   const usuarioLogado = localStorage.getItem('nome_usuario') || localStorage.getItem('usuario') || 'Usuário';
@@ -54,12 +58,29 @@ export default function NaoConformidades() {
     }
   };
 
+  const buscarContextoAutoDelacao = async () => {
+    try {
+      const ctx = await nonConformitiesService.getAutoDelacaoContexto();
+      setContextoAutoDelacao(ctx);
+      return ctx;
+    } catch {
+      setContextoAutoDelacao(null); // sem colaborador vinculado
+      return null;
+    }
+  };
+
   useEffect(() => { 
     // Só busca registros se tiver permissão de visualização
     if (can('nc:visualizar')) {
       buscarRegistros();
+    } else {
+      setLoading(false);
     }
     buscarColabs(); 
+    buscarContextoAutoDelacao().then((ctx) => {
+      // Sem acesso à consulta, abre direto na auto-delação
+      if (ctx && !can('nc:visualizar')) setAbaAtiva('autodelacao');
+    });
   }, []);
 
   // Efeito para buscar registros quando mês/ano mudar
@@ -101,7 +122,7 @@ export default function NaoConformidades() {
         <div className="flex items-center gap-4">
           
           {/* MENU DE NAVEGAÇÃO DO MÓDULO - Condicional por permissão */}
-          <CanModule module="nc" fallback={null}>
+          {(temPermissaoModulo || podeAutoDelatar) && (
             <div className="flex bg-zinc-900 border border-zinc-800 p-1 rounded-md shadow-sm mr-2">
               {/* Botão Consulta - visível apenas com nc:visualizar */}
               <Can permission="nc:visualizar">
@@ -130,7 +151,7 @@ export default function NaoConformidades() {
                 </button>
               </Can>
               
-              <Can permission="nc:autodelatar">
+              {podeAutoDelatar && (
                 <button 
                   onClick={() => setAbaAtiva('autodelacao')} 
                   className={`px-4 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all ${
@@ -141,7 +162,7 @@ export default function NaoConformidades() {
                 >
                   <ShieldCheck size={14} /> Auto-delação
                 </button>
-              </Can>
+              )}
               
               <Can permission="cadastros:colaboradores:visualizar">
                 <button 
@@ -182,7 +203,7 @@ export default function NaoConformidades() {
                 </button>
               </Can>
             </div>
-          </CanModule>
+          )}
 
           <div className="h-5 w-[1px] bg-zinc-800"></div>
           
@@ -222,13 +243,16 @@ export default function NaoConformidades() {
             )}
             
             {abaAtiva === 'autodelacao' && (
-              <Can permission="nc:autodelatar" fallback={<SemAcesso acao="registrar auto-delação" />}>
+              podeAutoDelatar ? (
                 <AutoDelacao 
+                  contexto={contextoAutoDelacao}
                   aoSalvar={() => { 
                     if (can('nc:visualizar')) { buscarRegistros(); setAbaAtiva('consulta'); }
                   }} 
                 />
-              </Can>
+              ) : (
+                <SemAcesso acao="registrar auto-delação (nenhum colaborador vinculado ao seu usuário)" />
+              )
             )}
             
             {abaAtiva === 'equipe' && (

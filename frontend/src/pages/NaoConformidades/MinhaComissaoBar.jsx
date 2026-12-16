@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Wallet, AlertCircle, ChevronDown, ChevronUp, UserMinus, Users } from 'lucide-react';
+import { Wallet, AlertCircle, ChevronDown, ChevronUp, UserMinus, Users, ShieldCheck } from 'lucide-react';
 import { commissionsService } from '@/services';
 import { error as logError } from '@/utils/logger';
 
 /**
  * Componente MinhaComissaoBar - Versão Minimalista com breakdown hierárquico
+ *
+ * Props:
+ *  - mes, ano: período
+ *  - atualizarEm: qualquer valor que mude quando as NCs mudarem (ex.: lista de registros);
+ *    força recarregar a comissão após lançar/editar/auditar/auto-delatar.
  */
-export default function MinhaComissaoBar({ mes, ano }) {
+export default function MinhaComissaoBar({ mes, ano, atualizarEm }) {
   const [comissao, setComissao] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
@@ -38,7 +43,7 @@ export default function MinhaComissaoBar({ mes, ano }) {
 
   useEffect(() => {
     buscarComissao();
-  }, [mes, ano]);
+  }, [mes, ano, atualizarEm]);
 
   const formatarMoeda = (valor) => {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor || 0);
@@ -93,6 +98,8 @@ export default function MinhaComissaoBar({ mes, ano }) {
 
   const temSubs = (comissao.detalhes_subordinados || []).length > 0;
   const totalSubsNCs = comissao.total_ncs_subordinados || 0;
+  const totalAuto = comissao.total_ncs_autodelacao || 0;
+  const temPercAuto = comissao.percentual_desconto_autodelacao !== null && comissao.percentual_desconto_autodelacao !== undefined;
 
   // ============================================================
   // VERSÃO COMPACTA (FECHADA)
@@ -114,11 +121,24 @@ export default function MinhaComissaoBar({ mes, ano }) {
                 <span className="text-[11px] font-black text-zinc-300 uppercase tracking-tight truncate">
                   Minha Comissão
                 </span>
+                {(comissao.total_ncs_proprias || 0) > 0 && (
+                  <span className="text-[9px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
+                    {comissao.total_ncs_proprias} NC{comissao.total_ncs_proprias > 1 ? 's' : ''}
+                  </span>
+                )}
+                {totalAuto > 0 && (
+                  <span className="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 shrink-0">
+                    {totalAuto} auto
+                  </span>
+                )}
                 {temSubs && totalSubsNCs > 0 && (
                   <span className="text-[9px] font-bold text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20 shrink-0">
                     +{totalSubsNCs} sub{totalSubsNCs > 1 ? 's' : ''}
                   </span>
                 )}
+                <span className="text-[9px] font-bold text-red-400 shrink-0 hidden sm:inline">
+                  -{formatarMoeda(comissao.valor_total_desconto)}
+                </span>
               </div>
               <span className="text-[11px] font-black text-emerald-500 shrink-0 ml-2">
                 {formatarMoeda(comissao.salario_final)}
@@ -227,9 +247,11 @@ export default function MinhaComissaoBar({ mes, ano }) {
           <span className={`text-lg font-black ${comissao.total_ncs > 0 ? 'text-amber-500' : 'text-zinc-400'}`}>
             {comissao.total_ncs}
           </span>
-          {temSubs && (
+          {(temSubs || totalAuto > 0) && (
             <span className="text-[9px] text-zinc-500 block mt-0.5 italic">
-              {comissao.total_ncs_proprias} sua{comissao.total_ncs_proprias !== 1 ? 's' : ''} + {comissao.total_ncs_subordinados} sub
+              {comissao.total_ncs_proprias} sua{comissao.total_ncs_proprias !== 1 ? 's' : ''}
+              {totalAuto > 0 && ` (${totalAuto} auto-delação)`}
+              {temSubs && ` + ${comissao.total_ncs_subordinados} sub`}
             </span>
           )}
         </div>
@@ -265,6 +287,7 @@ export default function MinhaComissaoBar({ mes, ano }) {
             </span>
             <span className="text-[9px] text-zinc-500 mt-0.5">
               {comissao.total_ncs_proprias} NC{comissao.total_ncs_proprias !== 1 ? 's' : ''}
+              {totalAuto > 0 && ` · ${totalAuto} auto`}
             </span>
           </div>
           <div className="flex flex-col border-l border-sky-500/20 pl-3">
@@ -283,7 +306,7 @@ export default function MinhaComissaoBar({ mes, ano }) {
 
       {/* INFORMAÇÕES ADICIONAIS */}
       <div className="border-t border-zinc-800 pt-4">
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
+        <div className={`grid grid-cols-2 gap-3 mb-4 ${temPercAuto ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
           <div className="flex flex-col">
             <span className="text-[9px] font-black text-zinc-600 uppercase tracking-wider mb-1">
               % Desconto por NC
@@ -301,6 +324,27 @@ export default function MinhaComissaoBar({ mes, ano }) {
               -{formatarMoeda(comissao.valor_por_nc)}
             </span>
           </div>
+
+          {temPercAuto && (
+            <>
+              <div className="flex flex-col">
+                <span className="text-[9px] font-black text-zinc-600 uppercase tracking-wider mb-1">
+                  % Auto-delação
+                </span>
+                <span className="text-sm font-bold text-emerald-400">
+                  {formatarPercentual(comissao.percentual_desconto_autodelacao)}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[9px] font-black text-zinc-600 uppercase tracking-wider mb-1">
+                  Valor por Auto-delação
+                </span>
+                <span className="text-sm font-bold text-red-400">
+                  -{formatarMoeda(comissao.valor_por_nc_autodelacao)}
+                </span>
+              </div>
+            </>
+          )}
 
           <div className="flex flex-col">
             <span className="text-[9px] font-black text-zinc-600 uppercase tracking-wider mb-1">
@@ -346,6 +390,9 @@ export default function MinhaComissaoBar({ mes, ano }) {
                   <div className="flex items-center gap-3 shrink-0 ml-2">
                     <span className={`text-[10px] font-bold ${sub.total_ncs > 0 ? 'text-amber-500' : 'text-zinc-600'}`}>
                       {sub.total_ncs} NC{sub.total_ncs !== 1 ? 's' : ''}
+                      {(sub.total_ncs_autodelacao || 0) > 0 && (
+                        <span className="text-emerald-400"> ({sub.total_ncs_autodelacao} auto)</span>
+                      )}
                     </span>
                     <span className={`text-xs font-black min-w-[80px] text-right ${
                       sub.valor_desconto > 0 ? 'text-red-500' : 'text-zinc-600'
@@ -377,8 +424,16 @@ export default function MinhaComissaoBar({ mes, ano }) {
                 >
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <span className="text-[10px] font-mono text-zinc-600 shrink-0">#{nc.id}</span>
+                    {nc.auto_delacao && (
+                      <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded shrink-0">
+                        <ShieldCheck size={10} /> Auto
+                      </span>
+                    )}
                     <p className="text-xs text-zinc-400 truncate">{nc.descricao}</p>
                   </div>
+                  <span className="text-[10px] font-bold text-red-400 shrink-0 ml-2">
+                    -{formatarMoeda(nc.auto_delacao ? comissao.valor_por_nc_autodelacao : comissao.valor_por_nc)}
+                  </span>
                   <span className={`text-[9px] font-black px-2 py-0.5 rounded uppercase shrink-0 ml-2 ${
                     nc.status === 'Deferido'
                       ? 'bg-emerald-500/10 text-emerald-500'

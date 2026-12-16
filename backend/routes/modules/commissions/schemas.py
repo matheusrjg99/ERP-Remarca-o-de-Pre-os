@@ -11,6 +11,8 @@ class ComissaoConfigBase(BaseModel):
     colaborador_id: int
     salario_base: float
     percentual_desconto: float
+    # % reduzido aplicado quando o próprio colaborador declara o erro (NULL = sem redução)
+    percentual_desconto_autodelacao: Optional[float] = None
 
 
 class ComissaoConfigCreate(ComissaoConfigBase):
@@ -37,6 +39,7 @@ class DetalheSubordinado(BaseModel):
     nome_subordinado: str
     percentual_relacao: float
     total_ncs: int
+    total_ncs_autodelacao: int = 0
     valor_desconto: float
 
     class Config:
@@ -50,9 +53,12 @@ class ComissaoRelatorioItem(BaseModel):
     salario_base: float
     percentual_desconto: float
     valor_por_nc: float
+    percentual_desconto_autodelacao: Optional[float] = None
+    valor_por_nc_autodelacao: float = 0.0
 
     # Breakdown (NOVO)
     total_ncs_proprias: int = 0
+    total_ncs_autodelacao: int = 0
     valor_desconto_proprio: float = 0.0
     total_ncs_subordinados: int = 0
     valor_desconto_subordinados: float = 0.0
@@ -77,6 +83,7 @@ class NCMinhaComissao(BaseModel):
     descricao: str
     data_ocorrencia: datetime
     status: str
+    auto_delacao: bool = False
 
     class Config:
         from_attributes = True
@@ -89,9 +96,12 @@ class MinhaComissaoResponse(BaseModel):
     salario_base: float = 0.0
     percentual_desconto: float = 0.0
     valor_por_nc: float = 0.0
+    percentual_desconto_autodelacao: Optional[float] = None
+    valor_por_nc_autodelacao: float = 0.0
 
     # NOVOS
     total_ncs_proprias: int = 0
+    total_ncs_autodelacao: int = 0
     valor_desconto_proprio: float = 0.0
     total_ncs_subordinados: int = 0
     valor_desconto_subordinados: float = 0.0

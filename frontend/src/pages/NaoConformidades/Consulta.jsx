@@ -253,10 +253,20 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
                           <span className="text-sm font-black text-zinc-200 uppercase tracking-tight">
                             {tratarNome(reg.nome_colaborador)}
                           </span>
+                          {reg.nome_responsavel && (
+                            <span className="block text-[10px] font-bold text-zinc-500 mt-1" title="Supervisor responsável">
+                              Sup.: {tratarNome(reg.nome_responsavel)}
+                            </span>
+                          )}
                         </td>
                         
                         {/* OCORRÊNCIA */}
                         <td className="px-6 py-5">
+                          {reg.auto_delacao && (
+                            <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md mb-1.5">
+                              Auto-delação
+                            </span>
+                          )}
                           <p className="text-[15px] text-white font-semibold leading-relaxed group-hover:drop-shadow-[0_0_1px_rgba(255,255,255,0.5)] transition-all">
                             {reg.descricao}
                           </p>

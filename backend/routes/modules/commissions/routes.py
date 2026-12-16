@@ -25,6 +25,21 @@ router = APIRouter(prefix="/comissoes", tags=["Comissões"])
 
 # --- Rotas de Configuração de Comissões ---
 
+def _validar_percentuais(config: ComissaoConfigCreate) -> None:
+    """% auto-delação é opcional, mas deve ser 0–100 e não maior que o % normal"""
+    if config.percentual_desconto < 0 or config.percentual_desconto > 100:
+        raise HTTPException(status_code=400, detail="Percentual deve estar entre 0 e 100")
+    pa = config.percentual_desconto_autodelacao
+    if pa is not None:
+        if pa < 0 or pa > 100:
+            raise HTTPException(status_code=400, detail="Percentual de auto-delação deve estar entre 0 e 100")
+        if pa > config.percentual_desconto:
+            raise HTTPException(
+                status_code=400,
+                detail="Percentual de auto-delação deve ser menor ou igual ao percentual normal"
+            )
+
+
 @router.get("/configuracoes", response_model=List[ComissaoConfig], 
             dependencies=[Depends(requer_permissao("cadastros:comissoes"))])
 async def listar_configuracoes_comissoes():
@@ -41,19 +56,22 @@ async def listar_configuracoes_comissoes():
              dependencies=[Depends(requer_permissao("cadastros:comissoes"))])
 async def criar_configuracao_comissao(config: ComissaoConfigCreate):
     """Cria ou atualiza a configuração de comissão para um colaborador"""
+    _validar_percentuais(config)
     verifica = await ComissaoService.buscar_config_por_colaborador(colaborador_id=config.colaborador_id)
     
     if verifica:
         sucesso = await ComissaoService.atualizar_configuracao_por_colaborador(
             colaborador_id=config.colaborador_id,
             salario_base=config.salario_base,
-            percentual_desconto=config.percentual_desconto
+            percentual_desconto=config.percentual_desconto,
+            percentual_desconto_autodelacao=config.percentual_desconto_autodelacao
         )
     else:
         sucesso = await ComissaoService.criar_configuracao(
             colaborador_id=config.colaborador_id,
             salario_base=config.salario_base,
-            percentual_desconto=config.percentual_desconto
+            percentual_desconto=config.percentual_desconto,
+            percentual_desconto_autodelacao=config.percentual_desconto_autodelacao
         )
     
     if sucesso is not True:
@@ -71,10 +89,12 @@ async def criar_configuracao_comissao(config: ComissaoConfigCreate):
             dependencies=[Depends(requer_permissao("cadastros:comissoes"))])
 async def atualizar_configuracao_comissao(config_id: int, config: ComissaoConfigCreate):
     """Atualiza uma configuração de comissão existente"""
+    _validar_percentuais(config)
     sucesso = await ComissaoService.atualizar_configuracao(
         config_id=config_id,
         salario_base=config.salario_base,
-        percentual_desconto=config.percentual_desconto
+        percentual_desconto=config.percentual_desconto,
+        percentual_desconto_autodelacao=config.percentual_desconto_autodelacao
     )
     
     if sucesso is not True:

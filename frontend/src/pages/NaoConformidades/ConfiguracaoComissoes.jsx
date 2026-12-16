@@ -21,7 +21,8 @@ export default function ConfiguracaoComissoes() {
   const [novoRegistro, setNovoRegistro] = useState({
     colaborador_id: '',
     salario_base: '',
-    percentual_desconto: ''
+    percentual_desconto: '',
+    percentual_desconto_autodelacao: ''
   });
   const [formularioAberto, setFormularioAberto] = useState(false);
 
@@ -125,11 +126,22 @@ export default function ConfiguracaoComissoes() {
     }
 
     try {
+      const percAutoTxt = String(novoRegistro.percentual_desconto_autodelacao ?? '').trim();
       const dadosEnvio = {
         colaborador_id: parseInt(novoRegistro.colaborador_id),
         salario_base: parseFloat(novoRegistro.salario_base.replace(',', '.')),
-        percentual_desconto: parseFloat(novoRegistro.percentual_desconto.replace(',', '.'))
+        percentual_desconto: parseFloat(novoRegistro.percentual_desconto.replace(',', '.')),
+        // Vazio = sem redução (auto-delação desconta o % normal)
+        percentual_desconto_autodelacao: percAutoTxt === '' ? null : parseFloat(percAutoTxt.replace(',', '.'))
       };
+
+      if (
+        dadosEnvio.percentual_desconto_autodelacao !== null &&
+        dadosEnvio.percentual_desconto_autodelacao > dadosEnvio.percentual_desconto
+      ) {
+        alert('O % de auto-delação deve ser menor ou igual ao % de desconto normal.');
+        return;
+      }
 
       if (editandoId) {
         await commissionsService.updateConfiguracao(editandoId, dadosEnvio);
@@ -137,7 +149,7 @@ export default function ConfiguracaoComissoes() {
         await commissionsService.createConfiguracao(dadosEnvio);
       }
 
-      setNovoRegistro({ colaborador_id: '', salario_base: '', percentual_desconto: '' });
+      setNovoRegistro({ colaborador_id: '', salario_base: '', percentual_desconto: '', percentual_desconto_autodelacao: '' });
       setEditandoId(null);
       setFormularioAberto(false);
       buscarConfiguracoes();
@@ -146,7 +158,7 @@ export default function ConfiguracaoComissoes() {
       if (err?.response?.status === 403) {
         alert('Você não tem permissão para realizar esta ação');
       } else {
-        alert('Erro ao salvar configuração. Verifique se o colaborador já possui configuração.');
+        alert(err?.response?.data?.detail || 'Erro ao salvar configuração. Verifique se o colaborador já possui configuração.');
       }
     }
   };
@@ -156,7 +168,11 @@ export default function ConfiguracaoComissoes() {
     setNovoRegistro({
       colaborador_id: config.colaborador_id,
       salario_base: config.salario_base.toString(),
-      percentual_desconto: config.percentual_desconto.toString()
+      percentual_desconto: config.percentual_desconto.toString(),
+      percentual_desconto_autodelacao:
+        config.percentual_desconto_autodelacao === null || config.percentual_desconto_autodelacao === undefined
+          ? ''
+          : config.percentual_desconto_autodelacao.toString()
     });
     setEditandoId(config.id);
     setFormularioAberto(true);
@@ -176,7 +192,7 @@ export default function ConfiguracaoComissoes() {
   };
 
   const handleCancelar = () => {
-    setNovoRegistro({ colaborador_id: '', salario_base: '', percentual_desconto: '' });
+    setNovoRegistro({ colaborador_id: '', salario_base: '', percentual_desconto: '', percentual_desconto_autodelacao: '' });
     setEditandoId(null);
     setFormularioAberto(false);
   };
@@ -424,7 +440,7 @@ export default function ConfiguracaoComissoes() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
                 <div className="flex flex-col gap-2">
                   <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Colaborador</label>
                   <select 
@@ -471,6 +487,21 @@ export default function ConfiguracaoComissoes() {
                     onChange={(e) => setNovoRegistro({...novoRegistro, percentual_desconto: e.target.value})}
                   />
                 </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                    <Percent size={12} /> % Auto-delação
+                  </label>
+                  <input 
+                    type="number" 
+                    step="0.01"
+                    placeholder="Vazio = sem redução"
+                    title="Percentual aplicado quando o próprio colaborador declara o erro. Também reduz na mesma proporção o desconto do supervisor."
+                    className="bg-[#09090b] border border-zinc-800 rounded-xl px-4 py-3 text-sm font-bold text-zinc-200 outline-none focus:border-emerald-500/50 transition-all"
+                    value={novoRegistro.percentual_desconto_autodelacao}
+                    onChange={(e) => setNovoRegistro({...novoRegistro, percentual_desconto_autodelacao: e.target.value})}
+                  />
+                </div>
               </div>
 
               <div className="flex gap-2 justify-end">
@@ -501,15 +532,16 @@ export default function ConfiguracaoComissoes() {
                     <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest w-[300px]">Colaborador</th>
                     <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest text-right w-[180px]">Salário Base</th>
                     <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest text-right w-[180px]">% Desconto</th>
+                    <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest text-right w-[180px]">% Auto-delação</th>
                     <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest text-center w-[150px]">Valor por NC</th>
                     <th className="px-6 py-5 text-[11px] font-black text-zinc-500 uppercase tracking-widest text-center w-[120px]">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/50">
                   {carregando ? (
-                    <tr><td colSpan="6" className="py-32 text-center text-zinc-600 font-black uppercase text-xs tracking-widest">Carregando...</td></tr>
+                    <tr><td colSpan="7" className="py-32 text-center text-zinc-600 font-black uppercase text-xs tracking-widest">Carregando...</td></tr>
                   ) : configuracoes.length === 0 ? (
-                    <tr><td colSpan="6" className="py-32 text-center text-zinc-600 font-black uppercase text-xs tracking-widest opacity-40">Nenhuma configuração registrada</td></tr>
+                    <tr><td colSpan="7" className="py-32 text-center text-zinc-600 font-black uppercase text-xs tracking-widest opacity-40">Nenhuma configuração registrada</td></tr>
                   ) : (
                     configuracoes.map(config => {
                       const valorPorNC = (config.salario_base * config.percentual_desconto) / 100;
@@ -530,6 +562,13 @@ export default function ConfiguracaoComissoes() {
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap text-right">
                             <span className="text-xs font-bold text-amber-500">{formatarPercentual(config.percentual_desconto)}</span>
+                          </td>
+                          <td className="px-6 py-5 whitespace-nowrap text-right">
+                            {config.percentual_desconto_autodelacao === null || config.percentual_desconto_autodelacao === undefined ? (
+                              <span className="text-xs font-bold text-zinc-600">—</span>
+                            ) : (
+                              <span className="text-xs font-bold text-emerald-400">{formatarPercentual(config.percentual_desconto_autodelacao)}</span>
+                            )}
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap text-center">
                             <span className="inline-flex items-center text-xs font-black text-red-400 bg-red-500/10 px-2.5 py-1 rounded-md border border-red-500/20">

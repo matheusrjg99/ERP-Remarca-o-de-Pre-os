@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LayoutDashboard, UserPlus, Users, DollarSign, Settings } from 'lucide-react';
+import { LayoutDashboard, UserPlus, Users, DollarSign, Settings, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nonConformitiesService, collaboratorsService } from '@/services';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -8,6 +8,7 @@ import { error as logError } from '@/utils/logger';
 // Importando os componentes do módulo
 import Consulta from './Consulta';
 import NovoRegistro from './NovoRegistro';
+import AutoDelacao from './AutoDelacao';
 import Equipe from './Equipe';
 import RelatorioComissoes from './RelatorioComissoes/index';
 import ConfiguracaoComissoes from './ConfiguracaoComissoes';
@@ -129,6 +130,19 @@ export default function NaoConformidades() {
                 </button>
               </Can>
               
+              <Can permission="nc:autodelatar">
+                <button 
+                  onClick={() => setAbaAtiva('autodelacao')} 
+                  className={`px-4 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all ${
+                    abaAtiva === 'autodelacao' 
+                      ? 'bg-zinc-800 text-zinc-100 shadow-sm border border-zinc-700' 
+                      : 'text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  <ShieldCheck size={14} /> Auto-delação
+                </button>
+              </Can>
+              
               <Can permission="cadastros:colaboradores:visualizar">
                 <button 
                   onClick={() => setAbaAtiva('equipe')} 
@@ -203,6 +217,16 @@ export default function NaoConformidades() {
                 <NovoRegistro 
                   aoSalvar={() => { buscarRegistros(); setAbaAtiva('consulta'); }} 
                   colaboradores={colaboradores} 
+                />
+              </Can>
+            )}
+            
+            {abaAtiva === 'autodelacao' && (
+              <Can permission="nc:autodelatar" fallback={<SemAcesso acao="registrar auto-delação" />}>
+                <AutoDelacao 
+                  aoSalvar={() => { 
+                    if (can('nc:visualizar')) { buscarRegistros(); setAbaAtiva('consulta'); }
+                  }} 
                 />
               </Can>
             )}

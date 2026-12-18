@@ -14,6 +14,8 @@ import { error as logError } from '@/utils/logger';
 import { adaptarProdutoDeEntrada } from './utils/adapters';
 import { COLUNAS } from './utils/columnsConfig';
 import { recalcularProduto, round1, round2, roundTo05, resetarFlagsEdicao } from './utils/calculations';
+import { useTamanhoFonte, estiloEscala } from '@/hooks/useTamanhoFonte';
+import ControleFonte from '../../components/ControleFonte';
 
 // CARGA PREGUIÇOSA (Lazy Loading) DOS MODAIS
 const ModalRecalculos = lazy(() => import('./components/ModalRecalculos'));
@@ -59,6 +61,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   const [preferencias, setPreferencias] = useState({});
+  // Tamanho da letra do usuário (o mesmo da Conferência de Entradas)
+  const [fonte, mudarFonte] = useTamanhoFonte();
   const estiloHeader = useMemo(() => preferencias['__header__'] || {}, [preferencias]);
   
   const [modalConfigOpen, setModalConfigOpen] = useState(false);
@@ -549,7 +553,11 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
 
   return (
-    <div className="bg-[#09090b] min-h-screen text-zinc-300 font-sans selection:bg-blue-500/30 pb-10">
+    <div
+      data-escala
+      className="bg-[#09090b] min-h-[calc(100vh/var(--escala,1))] text-zinc-300 font-sans selection:bg-blue-500/30 pb-10"
+      style={estiloEscala(fonte)}
+    >
 
       <Suspense fallback={<div className="hidden">Loading...</div>}>
         {modalConfigOpen && (
@@ -624,7 +632,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
         {/* LADO DIREITO - Seletor BD, Admin e Avatar */}
         <div className="flex items-center gap-4">
-          
+          <ControleFonte tamanho={fonte} onMudar={mudarFonte} />
+
           {/* SELETOR DE BANCO DE DADOS */}
           <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 py-1 px-3 rounded-md shadow-sm">
             <span className="text-xs text-zinc-500 font-medium uppercase tracking-wider">BD:</span>
@@ -801,7 +810,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         )}
 
         <div className="bg-[#18181b] border border-zinc-800/80 rounded-lg shadow-sm overflow-hidden">
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-230px)] relative custom-scrollbar">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh/var(--escala,1)-230px)] relative custom-scrollbar">
             <table className="w-full text-[12px] text-left table-fixed">
               <thead className="sticky top-0 z-20 shadow-md">
                 <tr 

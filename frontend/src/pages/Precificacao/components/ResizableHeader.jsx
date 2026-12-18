@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { escalaDe } from '@/hooks/useTamanhoFonte';
 
 // 1. Adicionamos 'estiloHeader' às props
 export default function ResizableHeader({ 
@@ -21,13 +22,15 @@ export default function ResizableHeader({
   const startResize = (e) => {
     e.preventDefault(); e.stopPropagation();
     const startX = e.pageX; const startWidth = width;
+    // Com a letra ampliada (zoom), o mouse anda em px da tela e a largura é em px do CSS
+    const escala = escalaDe(e.currentTarget);
     
-    const doDrag = (e) => setWidth(Math.max(40, startWidth + e.pageX - startX));
+    const doDrag = (e) => setWidth(Math.max(40, startWidth + (e.pageX - startX) / escala));
     
     const stopDrag = (e) => {
       document.removeEventListener('mousemove', doDrag);
       document.removeEventListener('mouseup', stopDrag);
-      localStorage.setItem(cacheKey, Math.max(40, startWidth + e.pageX - startX));
+      localStorage.setItem(cacheKey, Math.round(Math.max(40, startWidth + (e.pageX - startX) / escala)));
     };
     
     //document.addEventListener('mousemove', handleMouseMove); // Note: Ajuste para doDrag se necessário

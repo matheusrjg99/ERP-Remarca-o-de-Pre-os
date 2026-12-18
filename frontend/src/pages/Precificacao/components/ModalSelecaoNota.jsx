@@ -10,7 +10,7 @@ export default function ModalSelecaoNota({ isOpen, onClose, notas, onSelect }) {
           <h2 className="text-zinc-200 font-medium">Foram encontradas {notas.length} notas. Qual você deseja?</h2>
           <button onClick={onClose} className="text-zinc-500 hover:text-rose-500 transition-colors">✕</button>
         </div>
-        <div className="p-4 overflow-y-auto max-h-[60vh] custom-scrollbar">
+        <div className="p-4 overflow-y-auto max-h-[calc(60vh/var(--escala,1))] custom-scrollbar">
           <table className="w-full text-sm text-left text-zinc-300">
             <thead className="text-xs text-zinc-500 uppercase bg-zinc-900/50">
               <tr>

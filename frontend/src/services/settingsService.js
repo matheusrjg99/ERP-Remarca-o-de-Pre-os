@@ -23,4 +23,13 @@ export const settingsService = {
     const response = await api.put('/settings/preferencias', preferenciasData);
     return response.data;
   },
+
+  /**
+   * Grava só o tamanho da letra do usuário (em %), sem mexer nas outras preferências
+   * PUT /settings/tamanho-fonte
+   */
+  salvarTamanhoFonte: async (tamanho) => {
+    const response = await api.put('/settings/tamanho-fonte', { tamanho_fonte: tamanho });
+    return response.data;
+  },
 };

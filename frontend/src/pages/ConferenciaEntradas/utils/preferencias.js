@@ -20,9 +20,6 @@ const AJUSTES_COLUNAS = [
 ];
 export const VERSAO_COLUNAS = 5;
 
-// Tamanhos de letra do módulo, em % do normal
-export const TAMANHOS_FONTE = [90, 100, 115, 130, 150];
-
 // v5: colunas de custo na comparação de fornecedores, antes das de lista
 const CUSTO_FORNECEDORES = ['ultimo_custo', 'menor_custo', 'media_custo'];
 
@@ -125,7 +122,6 @@ export function normalizar(bruto = {}) {
     cores,
     recentes,
     limite_aumento_lista: Number.isFinite(limite) && limite >= 0 ? limite : LIMITE_AUMENTO_LISTA_PADRAO,
-    tamanho_fonte: TAMANHOS_FONTE.includes(Number(bruto.tamanho_fonte)) ? Number(bruto.tamanho_fonte) : 100,
   };
 }
 

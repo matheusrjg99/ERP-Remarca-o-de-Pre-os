@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
+import { ArrowUp, ArrowDown, ChevronsUpDown, Settings2 } from 'lucide-react';
 import { LIMITE_DIF_MKP, formatarValor, corDaLinha, alinhar } from '../utils/colunas';
 
 /** Bloco de indicador: rótulo pequeno, valor grande, detalhe opcional */
@@ -78,5 +78,39 @@ export function CabecalhoOrdenavel({ coluna, ordem, onOrdenar, largura }) {
         <Icone size={11} className={ativa ? 'text-blue-400' : 'opacity-40'} />
       </button>
     </th>
+  );
+}
+
+export function Seletor({ rotulo, opcoes, valor, onMudar, sufixo, formatar = (o) => o }) {
+  return (
+    <div className="flex items-center gap-2 text-xs text-zinc-500">
+      {rotulo}
+      <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-md">
+        {opcoes.map((o) => (
+          <button
+            key={o}
+            onClick={() => onMudar(o)}
+            className={`px-2.5 py-1 rounded text-xs font-medium tabular-nums border ${
+              valor === o ? 'bg-zinc-800 text-zinc-100 border-zinc-700' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
+            }`}
+          >
+            {formatar(o)}
+          </button>
+        ))}
+      </div>
+      {sufixo}
+    </div>
+  );
+}
+
+export function BotaoPersonalizar({ onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs flex items-center gap-1.5 transition-colors"
+      title="Colunas e nomes desta tabela"
+    >
+      <Settings2 size={14} /> Personalizar
+    </button>
   );
 }

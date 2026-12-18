@@ -555,6 +555,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                   colunasEntradas={colunas.produto}
                   colunasFornecedores={colunas.fornecedores}
                   onPersonalizar={setModalPersonalizar}
+                  personalizando={modalPersonalizar !== null}
                   cores={prefs.cores}
                   limite={limite}
                   limiteAumento={prefs.limite_aumento_lista}

@@ -1,126 +1,20 @@
-import React, { useMemo } from 'react';
-import { Package, Settings2, Tags, Trophy } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Package, Tags, Users } from 'lucide-react';
 import {
   formatarMoeda, formatarPercentual, formatarValor, comVariacoes,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
-import { BadgeDisponibilidade, Kpi } from './ui';
+import { BadgeDisponibilidade, BotaoPersonalizar, Kpi, Seletor } from './ui';
 import TabelaEntradas from './TabelaEntradas';
 import MenuExportar from './MenuExportar';
+import ModalFornecedores from './ModalFornecedores';
 
 const LIMITES = [10, 30, 100];
-const MESES = [6, 12, 24];
-
-function Seletor({ rotulo, opcoes, valor, onMudar, sufixo }) {
-  return (
-    <div className="flex items-center gap-2 text-xs text-zinc-500">
-      {rotulo}
-      <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-md">
-        {opcoes.map((o) => (
-          <button
-            key={o}
-            onClick={() => onMudar(o)}
-            className={`px-2.5 py-1 rounded text-xs font-medium tabular-nums border ${
-              valor === o ? 'bg-zinc-800 text-zinc-100 border-zinc-700' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
-            }`}
-          >
-            {o}
-          </button>
-        ))}
-      </div>
-      {sufixo}
-    </div>
-  );
-}
-
-function TabelaFornecedores({ fornecedores, meses, colunas }) {
-  // Melhor preço = menor último preço de lista entre os fornecedores do período
-  const melhor = useMemo(() => {
-    const precos = fornecedores.map((f) => f.ultimo_lista).filter((p) => p !== null && p !== undefined);
-    return precos.length ? Math.min(...precos) : null;
-  }, [fornecedores]);
-
-  if (!fornecedores.length) {
-    return <p className="text-sm text-zinc-500 px-4 py-8 text-center">Nenhuma compra nos últimos {meses} meses.</p>;
-  }
-
-  const celula = (f, col, eMelhor, acimaDoMelhor) => {
-    if (col.chave === 'fornecedor')
-      return (
-        <span className="inline-flex items-center gap-1.5">
-          {eMelhor && <Trophy size={13} className="text-emerald-400 flex-shrink-0" aria-label="Melhor último preço" />}
-          <span className={eMelhor ? 'text-zinc-100' : ''}>{f.fornecedor}</span>
-        </span>
-      );
-    if (col.chave === 'ultimo_lista')
-      return (
-        <>
-          <span className={eMelhor ? 'text-emerald-400 font-medium' : 'text-zinc-200'}>{formatarMoeda(f.ultimo_lista)}</span>
-          {!eMelhor && acimaDoMelhor > 0 && (
-            <span className="block text-[10px] text-rose-400/80">+{formatarPercentual(acimaDoMelhor)} vs. melhor</span>
-          )}
-        </>
-      );
-    return formatarValor(f[col.chave], col.tipo);
-  };
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-[13px] text-zinc-300 border-collapse">
-        <thead className="bg-zinc-900">
-          <tr className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            {colunas.map((col, i) => (
-              <th
-                key={col.chave}
-                className={`${i === 0 ? 'px-4' : 'px-3'} py-2.5 border-b border-zinc-800 ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}
-              >
-                {col.rotulo}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {fornecedores.map((f, idx) => {
-            const eMelhor = fornecedores.length > 1 && melhor !== null && f.ultimo_lista === melhor;
-            const acimaDoMelhor = melhor && f.ultimo_lista ? (f.ultimo_lista / melhor - 1) * 100 : null;
-            return (
-              <tr key={f.fornecedor} className={`border-b border-zinc-800/60 ${idx % 2 === 1 ? 'bg-zinc-900/30' : ''}`}>
-                {colunas.map((col, i) => (
-                  <td
-                    key={col.chave}
-                    className={`${i === 0 ? 'px-4' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
-                      col.chave === 'fornecedor' ? 'max-w-[340px] truncate' : ''
-                    }`}
-                    title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
-                  >
-                    {celula(f, col, eMelhor, acimaDoMelhor)}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function BotaoPersonalizar({ onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs flex items-center gap-1.5 transition-colors"
-      title="Colunas e nomes desta tabela"
-    >
-      <Settings2 size={14} /> Personalizar
-    </button>
-  );
-}
-
 export default function PainelProduto({
   historico, cores, limite, limiteAumento, podeRemarcar, colunasEntradas, colunasFornecedores, onPersonalizar,
-  onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso,
+  onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso, personalizando,
 }) {
+  const [verFornecedores, setVerFornecedores] = useState(false);
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
   const entradas = useMemo(() => comVariacoes(historico.entradas), [historico.entradas]);
   const dif = Number(resumo.dif_mkp) || 0;
@@ -160,6 +54,14 @@ export default function PainelProduto({
             </p>
           </div>
           <BadgeDisponibilidade valor={resumo.disponibilidade} cores={cores} />
+          <button
+            onClick={() => setVerFornecedores(true)}
+            className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs inline-flex items-center gap-1.5 transition-colors"
+            title={`Comparar custo e preço de lista entre os fornecedores dos últimos ${meses} meses`}
+          >
+            <Users size={13} /> Fornecedores
+            <span className="tabular-nums text-zinc-500">({fornecedores.length})</span>
+          </button>
           {podeRemarcar && (
             <button
               onClick={() => onEnviarRemarcacao([String(resumo.codpro).trim()])}
@@ -194,18 +96,6 @@ export default function PainelProduto({
 
       <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
-          <h2 className="text-sm font-medium text-zinc-200">Comparação de fornecedores</h2>
-          <span className="text-xs text-zinc-500">preços e quantidades por unidade de estoque (lista ÷ conversão)</span>
-          <div className="ml-auto flex items-center gap-3">
-            <Seletor rotulo="Últimos" opcoes={MESES} valor={meses} onMudar={onMudarMeses} sufixo="meses" />
-            <BotaoPersonalizar onClick={() => onPersonalizar('fornecedores')} />
-          </div>
-        </div>
-        <TabelaFornecedores fornecedores={fornecedores} meses={meses} colunas={colunasFornecedores} />
-      </section>
-
-      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
           <h2 className="text-sm font-medium text-zinc-200">Histórico de entradas</h2>
           <span className="text-xs text-zinc-500">
             {resumo.quantidade_entradas} {resumo.quantidade_entradas === 1 ? 'entrada' : 'entradas'}, da mais recente para a mais antiga
@@ -218,6 +108,19 @@ export default function PainelProduto({
         </div>
         <TabelaEntradas entradas={entradas} colunas={colunasEntradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} />
       </section>
+
+      {verFornecedores && (
+        <ModalFornecedores
+          produto={resumo}
+          fornecedores={fornecedores}
+          meses={meses}
+          colunas={colunasFornecedores}
+          onMudarMeses={onMudarMeses}
+          onPersonalizar={() => onPersonalizar('fornecedores')}
+          ignorarEsc={personalizando}
+          onClose={() => setVerFornecedores(false)}
+        />
+      )}
     </div>
   );
 }

@@ -157,13 +157,15 @@ QUERIES = {
         ORDER BY nf.dtcheg DESC, a.numord DESC;
     """,
 
-    # Compras do produto por fornecedor num período (preço e quantidade por unidade de estoque)
+    # Compras do produto por fornecedor num período: preço de lista e quantidade por unidade de
+    # estoque; custo como gravado na nota (ITNFENTCAD.custven); custo zerado não entra nas contas
     "fornecedores_produto": """
         WITH compras AS (
             SELECT
                 ISNULL(f.nome, '(sem fornecedor)') AS fornecedor,
                 {lista_un} AS preco,
                 a.quant * ISNULL(NULLIF(a.faconv, 0), 1) AS quant,
+                NULLIF(a.custven, 0) AS custo,
                 nf.dtcheg,
                 ROW_NUMBER() OVER (
                     PARTITION BY ISNULL(f.nome, '(sem fornecedor)')
@@ -183,6 +185,9 @@ QUERIES = {
             CAST(MIN(preco) AS DECIMAL(18,4)) AS menor_lista,
             CAST(AVG(preco) AS DECIMAL(18,4)) AS media_lista,
             CAST(MAX(CASE WHEN ordem = 1 THEN preco END) AS DECIMAL(18,4)) AS ultimo_lista,
+            CAST(MIN(custo) AS DECIMAL(18,4)) AS menor_custo,
+            CAST(AVG(custo) AS DECIMAL(18,4)) AS media_custo,
+            CAST(MAX(CASE WHEN ordem = 1 THEN custo END) AS DECIMAL(18,4)) AS ultimo_custo,
             CONVERT(varchar, MAX(dtcheg), 23) AS ultima_compra
         FROM compras
         GROUP BY fornecedor

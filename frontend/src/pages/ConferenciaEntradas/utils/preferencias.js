@@ -18,7 +18,10 @@ const AJUSTES_COLUNAS = [
   { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
   { chave: 'RS_CUSTO_NOTA', depoisDe: 'RS_CUSTO', versao: 4 },
 ];
-export const VERSAO_COLUNAS = 4;
+export const VERSAO_COLUNAS = 5;
+
+// v5: colunas de custo na comparação de fornecedores, antes das de lista
+const CUSTO_FORNECEDORES = ['ultimo_custo', 'menor_custo', 'media_custo'];
 
 function aplicarAjustes(visiveis, versao) {
   let lista = [...visiveis];
@@ -27,6 +30,13 @@ function aplicarAjustes(visiveis, versao) {
     const pos = lista.indexOf(c.depoisDe);
     lista.splice(pos >= 0 ? pos + 1 : lista.length, 0, c.chave);
   });
+  return lista;
+}
+
+function comCustoFornecedores(visiveis) {
+  const lista = visiveis.filter((k) => !CUSTO_FORNECEDORES.includes(k));
+  const pos = lista.indexOf('ultimo_lista');
+  lista.splice(pos >= 0 ? pos : lista.length, 0, ...CUSTO_FORNECEDORES);
   return lista;
 }
 
@@ -103,7 +113,9 @@ export function normalizar(bruto = {}) {
         // Histórico do produto: "Var. lista" foi trocada por "Var. custo" na mesma posição
         const visiveisSalvas = t === 'produto' && Array.isArray(salvo?.visiveis)
           ? salvo.visiveis.map((c) => (c === 'VAR_LISTA' ? 'VAR_CUSTO' : c))
-          : salvo?.visiveis;
+          : t === 'fornecedores' && Array.isArray(salvo?.visiveis) && versao < 5
+            ? comCustoFornecedores(salvo.visiveis)
+            : salvo?.visiveis;
         return [t, { visiveis: normalizarVisiveis(visiveisSalvas, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
       }),
     ),

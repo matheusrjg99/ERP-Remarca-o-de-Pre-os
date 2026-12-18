@@ -136,9 +136,12 @@ export const COLUNAS_FORNECEDORES = [
   { chave: 'fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
   { chave: 'compras', rotulo: 'Compras', alinhamento: 'right', tipo: 'inteiro' },
   { chave: 'quantidade', rotulo: 'Qtd comprada (estoque)', alinhamento: 'right', tipo: 'num' },
-  { chave: 'ultimo_lista', rotulo: 'Último preço', alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'menor_lista', rotulo: 'Menor', alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'media_lista', rotulo: 'Médio', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ultimo_custo', rotulo: 'Último custo', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'menor_custo', rotulo: 'Menor custo', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'media_custo', rotulo: 'Custo médio', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ultimo_lista', rotulo: 'Última lista', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'menor_lista', rotulo: 'Menor lista', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'media_lista', rotulo: 'Lista média', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'ultima_compra', rotulo: 'Última compra', alinhamento: 'left', tipo: 'data' },
 ];
 

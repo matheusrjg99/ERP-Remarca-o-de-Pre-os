@@ -108,6 +108,9 @@ class FornecedorProduto(BaseModel):
     menor_lista: Optional[float] = None
     media_lista: Optional[float] = None
     ultimo_lista: Optional[float] = None
+    menor_custo: Optional[float] = None
+    media_custo: Optional[float] = None
+    ultimo_custo: Optional[float] = None
     ultima_compra: Optional[str] = None
 
 

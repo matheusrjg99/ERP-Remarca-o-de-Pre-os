@@ -1,0 +1,128 @@
+import React, { useMemo, useState } from 'react';
+import { TrendingUp } from 'lucide-react';
+import {
+  formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu,
+} from '../utils/colunas';
+import { BadgeDisponibilidade, CabecalhoOrdenavel, Variacao } from './ui';
+import { PROPS_ROLAGEM } from '../utils/recolher';
+
+const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'];
+
+export default function TabelaItens({
+  itens, colunas, cores, limiteAumento, onAbrirProduto, selecionados, onAlternar, onAlternarTodos,
+}) {
+  const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
+  const linhas = useMemo(() => ordenar(itens, ordem.chave, ordem.direcao), [itens, ordem]);
+  const comSelecao = !!onAlternar;
+  const todosMarcados = comSelecao && itens.length > 0 && itens.every((i) => selecionados.has(i.COD));
+  const algunsMarcados = comSelecao && !todosMarcados && itens.some((i) => selecionados.has(i.COD));
+
+  if (!itens.length) {
+    return <p className="text-center text-sm text-zinc-500 py-16">Nenhum item corresponde ao filtro.</p>;
+  }
+
+  const renderizar = (item, col) => {
+    const valor = item[col.chave];
+    if (col.tipo === 'pct_diff') return <Variacao valor={valor} />;
+    if (col.tipo === 'pct_custo') return <Variacao valor={valor} limite={limiteAumento} subirEhRuim />;
+    if (col.tipo === 'status') return <BadgeDisponibilidade valor={valor} cores={cores} />;
+    if (col.chave === 'COD' && onAbrirProduto)
+      return (
+        <button
+          onClick={() => onAbrirProduto(item.COD)}
+          className="font-mono text-blue-400/90 hover:text-blue-300 hover:underline underline-offset-2"
+          title="Ver histórico de entradas deste produto"
+        >
+          {valor}
+        </button>
+      );
+    if (col.chave === 'DESCRICAO' && custoSubiu(item, limiteAumento))
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <TrendingUp
+            size={13}
+            className="text-rose-400 flex-shrink-0"
+            aria-label="Preço de lista subiu"
+          />
+          {formatarValor(valor, col.tipo)}
+        </span>
+      );
+    return formatarValor(valor, col.tipo);
+  };
+
+  return (
+    <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
+      <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%' }}>
+        <thead className="sticky top-0 z-10 bg-zinc-900">
+          <tr>
+            {comSelecao && (
+              <th className="pl-4 pr-1 py-2.5 border-b border-zinc-800 w-8">
+                <input
+                  type="checkbox"
+                  checked={todosMarcados}
+                  ref={(el) => el && (el.indeterminate = algunsMarcados)}
+                  onChange={() => onAlternarTodos(itens.map((i) => i.COD), !todosMarcados)}
+                  className="accent-blue-600 w-3.5 h-3.5 cursor-pointer align-middle"
+                  title={todosMarcados ? 'Desmarcar itens exibidos' : 'Selecionar itens exibidos'}
+                />
+              </th>
+            )}
+            {colunas.map((col) => (
+              <CabecalhoOrdenavel
+                key={col.chave}
+                coluna={col}
+                largura={col.largura}
+                ordem={ordem}
+                onOrdenar={(chave) => setOrdem((o) => proximaOrdem(o, chave))}
+              />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((item, idx) => {
+            const cor = corDaLinha(item, cores);
+            const marcado = comSelecao && selecionados.has(item.COD);
+            return (
+              <tr
+                key={`${item.COD}-${idx}`}
+                onDoubleClick={onAbrirProduto ? (ev) => {
+                  // Duplo clique na linha abre o histórico do produto (exceto na caixa de seleção)
+                  if (ev.target.closest('input, button')) return;
+                  onAbrirProduto(item.COD);
+                } : undefined}
+                title={onAbrirProduto ? 'Duplo clique: ver entradas deste produto' : undefined}
+                style={cor ? { backgroundColor: `${cor}14`, boxShadow: `inset 3px 0 0 ${cor}` } : undefined}
+                className={`border-b border-zinc-800/60 hover:bg-blue-500/[0.07] transition-colors ${onAbrirProduto ? 'cursor-pointer select-none' : ''} ${
+                  marcado ? '!bg-blue-500/10' : !cor && idx % 2 === 1 ? 'bg-zinc-900/30' : ''
+                }`}
+              >
+                {comSelecao && (
+                  <td className="pl-4 pr-1 py-2">
+                    <input
+                      type="checkbox"
+                      checked={marcado}
+                      onChange={() => onAlternar(item.COD)}
+                      className="accent-blue-600 w-3.5 h-3.5 cursor-pointer align-middle"
+                      aria-label={`Selecionar ${item.COD}`}
+                    />
+                  </td>
+                )}
+                {colunas.map((col) => (
+                  <td
+                    key={col.chave}
+                    className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
+                      NUMERICOS.includes(col.tipo) ? 'tabular-nums' : ''
+                    } ${col.chave === 'DESCRICAO' ? 'max-w-[420px] truncate text-zinc-100' : ''}`}
+                    title={col.chave === 'DESCRICAO' ? item.DESCRICAO : undefined}
+                  >
+                    {renderizar(item, col)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

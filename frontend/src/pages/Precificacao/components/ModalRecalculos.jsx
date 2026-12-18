@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { round2, round1 } from '../utils/calculations';
+import { escalaDe } from '@/hooks/useTamanhoFonte';
 
 const CAMPOS_ALVO = [
   { key: 'custo', label: 'Custo' },
@@ -33,8 +34,9 @@ export default function ModalRecalculos({ isOpen, onClose, produtos, onAplicarRe
       
       if (triggerRef?.current) {
         const btnRect = triggerRef.current.getBoundingClientRect();
-        const modalWidth = 320;
-        const modalHeight = 280;
+        const escala = escalaDe(triggerRef.current);
+        const modalWidth = 320 * escala;
+        const modalHeight = 280 * escala;
         
         x = btnRect.left;
         y = btnRect.bottom + 8;
@@ -47,11 +49,12 @@ export default function ModalRecalculos({ isOpen, onClose, produtos, onAplicarRe
           x = window.innerWidth - modalWidth - 16;
         }
         
-        x = Math.max(8, x);
-        y = Math.max(8, y);
+        x = Math.max(8, x) / escala;
+        y = Math.max(8, y) / escala;
       } else {
-        x = (window.innerWidth - 320) / 2;
-        y = (window.innerHeight - 250) / 2;
+        const escala = escalaDe(document.querySelector('[data-escala]'));
+        x = (window.innerWidth / escala - 320) / 2;
+        y = (window.innerHeight / escala - 250) / 2;
       }
       
       setPosition({ x, y });
@@ -106,7 +109,8 @@ export default function ModalRecalculos({ isOpen, onClose, produtos, onAplicarRe
 
   const handleMouseMove = (e) => {
     e.preventDefault();
-    setPosition({ x: e.clientX - offsetRef.current.x, y: e.clientY - offsetRef.current.y });
+    const escala = escalaDe(modalRef.current);
+    setPosition({ x: (e.clientX - offsetRef.current.x) / escala, y: (e.clientY - offsetRef.current.y) / escala });
   };
 
   const handleMouseUp = () => {

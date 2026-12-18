@@ -3,7 +3,7 @@ import EditableCell from './EditableCell';
 import { formatNum, formatData } from '../utils/calculations';
 import { usePermissions } from '../../../hooks/usePermissions'; // Usando o hook genérico
 
-const ProductRow = memo(function ProductRow({ produto, colunas, isSelected, onToggleCheck, onCellEdit, index, preferencias, podeEditarCelulas = true }) {
+const ProductRow = memo(function ProductRow({ produto, colunas, isSelected, onToggleCheck, onCellEdit, index, preferencias, podeEditarCelulas = true, onAbrirConferencia }) {
   const inputEstilo = "bg-transparent w-full outline-none hover:bg-zinc-800/50 focus:bg-zinc-700 focus:ring-1 focus:ring-blue-500 rounded px-1 transition-colors tabular-nums cursor-text border border-transparent hover:border-zinc-500 overflow-hidden text-ellipsis";
   
   // Usando o hook genérico de permissões
@@ -83,9 +83,20 @@ const ProductRow = memo(function ProductRow({ produto, colunas, isSelected, onTo
             </td>;
           
           case 'text': 
-            return <td key={col.key} style={customStyle} className={`${baseCellClass} ${!activeText && (col.key === 'id' ? 'font-mono text-zinc-400' : 'text-zinc-200 truncate')}`} title={col.key === 'descricao' ? val : ''}>
+          {
+            // Duplo clique no código ou na descrição abre o produto na Conferência de Entradas
+            const abreConferencia = onAbrirConferencia && (col.key === 'id' || col.key === 'descricao');
+            const dica = abreConferencia ? 'Duplo clique: ver entradas na Conferência de Entradas' : '';
+            return <td
+              key={col.key}
+              style={customStyle}
+              className={`${baseCellClass} ${!activeText && (col.key === 'id' ? 'font-mono text-zinc-400' : 'text-zinc-200 truncate')} ${abreConferencia ? 'cursor-pointer select-none hover:text-blue-300' : ''}`}
+              title={col.key === 'descricao' ? (dica ? `${val}\n${dica}` : val) : dica}
+              onDoubleClick={abreConferencia ? () => onAbrirConferencia(produto.id) : undefined}
+            >
               {val}
             </td>;
+          }
           
           case 'number':
           case 'currency': 

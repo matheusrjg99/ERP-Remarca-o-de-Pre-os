@@ -1,13 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Save, User, FileText, Calendar } from 'lucide-react';
 import Can from '../../components/Can';
+import SupervisorSelect from './SupervisorSelect';
 import { nonConformitiesService } from '@/services';
+import { error as logError } from '@/utils/logger';
 
 export default function NovoRegistro({ aoSalvar, colaboradores }) {
   const [colaborador_id, setColaboradorId] = useState('');
   const [descricao, setDescricao] = useState('');
   const [dataOcorrencia, setDataOcorrencia] = useState('');
   const [loading, setLoading] = useState(false);
+  const [supervisores, setSupervisores] = useState([]);
+  const [responsavelId, setResponsavelId] = useState('');
+
+  // Ao trocar o colaborador, busca os supervisores vinculados
+  useEffect(() => {
+    setResponsavelId('');
+    setSupervisores([]);
+    if (!colaborador_id) return;
+
+    let ativo = true;
+    nonConformitiesService.getSupervisores(colaborador_id)
+      .then((lista) => { if (ativo) setSupervisores(Array.isArray(lista) ? lista : []); })
+      .catch((err) => logError("Erro ao buscar supervisores:", err));
+    return () => { ativo = false; };
+  }, [colaborador_id]);
+
+  const precisaSupervisor = supervisores.length > 1;
   
   const tratarNome = (n) => {
     if (!n) return '';
@@ -19,13 +38,15 @@ export default function NovoRegistro({ aoSalvar, colaboradores }) {
 
     if (!colaborador_id) return alert("Selecione um Colaborador.");
     if (!descricao.trim()) return alert("A descrição é obrigatória.");
+    if (precisaSupervisor && !responsavelId) return alert("Selecione o supervisor responsável.");
 
     setLoading(true);
 
     const payload = {
       colaborador_id: parseInt(colaborador_id),
       descricao,
-      data_ocorrencia: dataOcorrencia ? new Date(dataOcorrencia).toISOString() : new Date().toISOString()
+      data_ocorrencia: dataOcorrencia ? new Date(dataOcorrencia).toISOString() : new Date().toISOString(),
+      responsavel_id: precisaSupervisor ? parseInt(responsavelId) : null
     };
 
     try {
@@ -33,10 +54,11 @@ export default function NovoRegistro({ aoSalvar, colaboradores }) {
       setColaboradorId('');
       setDescricao('');
       setDataOcorrencia('');
+      setResponsavelId('');
       if (aoSalvar) aoSalvar();
-    } catch (error) {
-      console.error("Erro ao salvar:", error);
-      alert("Falha ao registrar ocorrência.");
+    } catch (err) {
+      logError("Erro ao salvar:", err);
+      alert(err?.response?.data?.detail || "Falha ao registrar ocorrência.");
     } finally {
       setLoading(false);
     }
@@ -103,6 +125,14 @@ export default function NovoRegistro({ aoSalvar, colaboradores }) {
               </div>
             </div>
 
+            {/* SUPERVISOR RESPONSÁVEL (só quando houver mais de um) */}
+            <SupervisorSelect
+              supervisores={supervisores}
+              value={responsavelId}
+              onChange={setResponsavelId}
+              tratarNome={tratarNome}
+            />
+
             {/* DESCRIÇÃO */}
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-[10px] text-[#3B8ED0] font-black uppercase tracking-widest">
@@ -124,7 +154,7 @@ export default function NovoRegistro({ aoSalvar, colaboradores }) {
           <div className="p-6 border-t border-white/5 bg-[#0a0a0c] flex justify-end">
             <button 
               onClick={handleSubmit}
-              disabled={loading || !colaborador_id || !descricao.trim()}
+              disabled={loading || !colaborador_id || !descricao.trim() || (precisaSupervisor && !responsavelId)}
               className="bg-[#3B8ED0] text-white px-8 py-3.5 rounded-xl hover:bg-[#2d74ab] active:scale-95 transition-all flex items-center justify-center gap-2 font-black text-[11px] uppercase tracking-widest disabled:opacity-20 shadow-lg shadow-[#3B8ED0]/20"
             >
               {loading ? "Processando..." : <><Save size={16} /> Registrar</>}

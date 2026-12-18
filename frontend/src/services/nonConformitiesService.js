@@ -46,6 +46,41 @@ export const nonConformitiesService = {
     return response.data;
   },
 
+  /** Alias usado pelo ModalEdicao */
+  updateById: async (ncId, ncData) => {
+    const response = await api.put(`/nao-conformidades/${ncId}`, ncData);
+    return response.data;
+  },
+
+  /**
+   * Supervisores ativos vinculados ao colaborador
+   * GET /nao-conformidades/supervisores/{colaborador_id}
+   * Retorna [{ responsavel_id, nome_responsavel }]
+   */
+  getSupervisores: async (colaboradorId) => {
+    const response = await api.get(`/nao-conformidades/supervisores/${colaboradorId}`);
+    return response.data;
+  },
+
+  /**
+   * Colaborador vinculado ao usuário logado + supervisores (tela de auto-delação)
+   * GET /nao-conformidades/auto-delacao/contexto
+   */
+  getAutoDelacaoContexto: async () => {
+    const response = await api.get('/nao-conformidades/auto-delacao/contexto');
+    return response.data;
+  },
+
+  /**
+   * Registra auto-delação do usuário logado
+   * POST /nao-conformidades/auto-delacao
+   * Body: { descricao, data_ocorrencia?, responsavel_id? }
+   */
+  createAutoDelacao: async (data) => {
+    const response = await api.post('/nao-conformidades/auto-delacao', data);
+    return response.data;
+  },
+
   /**
    * Remove uma não conformidade
    * DELETE /nao-conformidades/{nc_id}

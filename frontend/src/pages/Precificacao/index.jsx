@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense,useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import LogoSophon from '../../components/LogoSophon';
 import ToggleSwitch from './components/ToggleSwitch';
@@ -6,11 +7,15 @@ import ResizableHeader from './components/ResizableHeader';
 import ProductRow from './components/ProductRow';
 import UserAvatar from '../../components/UserAvatar';
 import { ArrowLeftRight, UserCog, Scale,Loader2 } from 'lucide-react';
+import ConferenciaNotaInfo from './components/ConferenciaNotaInfo';
 import { usePermissions } from '../../hooks/usePermissions';
+import { error as logError } from '@/utils/logger';
 
 import { adaptarProdutoDeEntrada } from './utils/adapters';
 import { COLUNAS } from './utils/columnsConfig';
 import { recalcularProduto, round1, round2, roundTo05, resetarFlagsEdicao } from './utils/calculations';
+import { useTamanhoFonte, estiloEscala } from '@/hooks/useTamanhoFonte';
+import ControleFonte from '../../components/ControleFonte';
 
 // CARGA PREGUIÇOSA (Lazy Loading) DOS MODAIS
 const ModalRecalculos = lazy(() => import('./components/ModalRecalculos'));
@@ -38,6 +43,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const podePersonalizarVisual = can('precificacao:consultar')
   const podeSelecionarNota = can('precificacao:consultar')
   const podeVerCustos = can('precificacao:consultar')
+  const podeAbrirConferencia = can('conferencia_entradas:consultar')
 
   const [modalRecalculoOpen, setModalRecalculoOpen] = useState(false);
   const [registro, setRegistro] = useState('');
@@ -55,6 +61,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   const [preferencias, setPreferencias] = useState({});
+  // Tamanho da letra do usuário neste módulo
+  const [fonte, mudarFonte] = useTamanhoFonte('remarcacao');
   const estiloHeader = useMemo(() => preferencias['__header__'] || {}, [preferencias]);
   
   const [modalConfigOpen, setModalConfigOpen] = useState(false);
@@ -62,6 +70,9 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   
   const [modalNotaOpen, setModalNotaOpen] = useState(false);
   const [notasDisponiveis, setNotasDisponiveis] = useState([]);
+  // Quem conferiu a nota carregada (módulo Conferência de Entradas); null = não é consulta de nota
+  const [conferenciaNota, setConferenciaNota] = useState(null);
+  const consultaConferencia = useRef(0);
 
   // ESTADOS DE ADMINISTRAÇÃO
   const [modalUserOpen, setModalUserOpen] = useState(false);
@@ -85,7 +96,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           if (cache) setPreferencias(JSON.parse(cache));
         }
       } catch (e) {
-        console.error("Modo offline para preferências.");
+        logError("Modo offline para preferências.");
         const cache = localStorage.getItem(`prefs_${usuarioLogadoId}`);
         if (cache) setPreferencias(JSON.parse(cache));
       }
@@ -100,8 +111,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     
     try {
       await api.put('/settings/preferencias', { preferencias: novasPreferencias });
-    } catch (error) {
-      console.error("Erro ao sincronizar preferências com o banco de dados.", error);
+    } catch (err) {
+      logError("Erro ao sincronizar preferências com o banco de dados.", err);
     }
   }, [usuarioLogadoId]);
 
@@ -118,12 +129,37 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const buscar = async (isNumOrd = false, overrideRegistro = null) => {
+  // Busca discreta do status de conferência; qualquer falha só deixa o selo de fora
+  const carregarConferenciaNota = async (isNumOrd, termo, amb, numnota) => {
+    const id = ++consultaConferencia.current;
+    const ehNota = isNumOrd || (/^\d{6,}$/.test(String(termo)));
+    if (!ehNota) return;
+    try {
+      const params = { ambiente: amb, ...(isNumOrd ? { numord: termo } : { numero: termo }) };
+      const res = await api.get('/conferencia-entradas/remarcacao/conferencia', { params });
+      const dados = res.data ? { ...res.data, numnota: res.data.numnota || numnota || null } : null;
+      if (id === consultaConferencia.current) setConferenciaNota(dados);
+    } catch (err) {
+      logError('Status de conferência da nota indisponível.', err);
+    }
+  };
+
+  const limparConferenciaNota = () => {
+    consultaConferencia.current += 1;
+    setConferenciaNota(null);
+  };
+
+  // Última consulta carregada: a Conferência de Entradas usa para voltar exatamente a ela
+  const ultimaConsulta = useRef(null);
+
+  const buscar = async (isNumOrd = false, overrideRegistro = null, ambienteForcado = null, numnotaConhecida = null) => {
+    limparConferenciaNota();
+    const amb = ambienteForcado || ambiente;
     try {
       const termoBusca = overrideRegistro || registro;
       if (!termoBusca) return;
 
-      const url = `/precificacao/produto/${termoBusca}?ambiente=${ambiente}${isNumOrd ? '&is_numord=true' : ''}`;
+      const url = `/precificacao/produto/${termoBusca}?ambiente=${amb}${isNumOrd ? '&is_numord=true' : ''}`;
       const res = await api.get(url);
 
       if (res.data && res.data.action === "select_note") {
@@ -136,10 +172,86 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       setProdutos(dados.map(adaptarProdutoDeEntrada));
       setSelecionados([]);
       setSortConfig({ key: null, direction: 'asc' }); 
+      // Escolhida na janela de seleção: o número digitado é o da nota
+      const numnota = numnotaConhecida || (isNumOrd && /^\d+$/.test(registro) ? registro : null);
+      ultimaConsulta.current = { registro: String(termoBusca), isNumOrd, ambiente: amb, numnota };
+      carregarConferenciaNota(isNumOrd, termoBusca, amb, numnota);
     } catch { 
       alert("Erro na busca ou registro não encontrado."); 
     }
   };
+
+  // ==========================================
+  // INTEGRAÇÃO COM A CONFERÊNCIA DE ENTRADAS
+  // Chegada: navigate('/remarcacao', { state: { origem: 'conferencia_entradas', ambiente,
+  //   codigos } })  -> carrega esses produtos
+  //   registro, isNumOrd, numnota } -> refaz essa consulta (nota ou código)
+  // Saída: duplo clique no código/descrição ou "Abrir na Conferência de Entradas"
+  // ==========================================
+  const location = useLocation();
+  const navigate = useNavigate();
+  const envioProcessado = useRef(false);
+
+  const carregarLote = async (codigos, amb) => {
+    setLoadingAcao(true);
+    try {
+      const res = await api.post(`/precificacao/produtos-lote?ambiente=${amb}`, { codigos });
+      const dados = Array.isArray(res.data) ? res.data : [res.data];
+      setProdutos(dados.map(adaptarProdutoDeEntrada));
+      setSelecionados([]);
+      setSortConfig({ key: null, direction: 'asc' });
+      ultimaConsulta.current = { codigos, ambiente: amb };
+    } catch (err) {
+      logError('Erro ao carregar produtos enviados pela Conferência de Entradas.', err);
+      alert('Não foi possível carregar os produtos enviados pela Conferência de Entradas.');
+    } finally {
+      setLoadingAcao(false);
+    }
+  };
+
+  useEffect(() => {
+    const envio = location.state;
+    if (envioProcessado.current || envio?.origem !== 'conferencia_entradas') return;
+    if (!envio.codigos?.length && !envio.registro) return;
+    envioProcessado.current = true;
+    const ambienteEnvio = ['producao', 'demo', 'treina'].includes(envio.ambiente) ? envio.ambiente : ambiente;
+    setAmbiente(ambienteEnvio);
+    limparConferenciaNota();
+    // Limpa o state para um F5 não recarregar o envio
+    navigate(location.pathname, { replace: true, state: null });
+
+    if (envio.registro) {
+      setRegistro(String(envio.numnota || (envio.isNumOrd ? '' : envio.registro)));
+      buscar(!!envio.isNumOrd, String(envio.registro), ambienteEnvio, envio.numnota || null);
+    } else {
+      carregarLote(envio.codigos, ambienteEnvio);
+    }
+    // Executa uma vez ao abrir a tela com um envio
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Banco da Remarcação -> base da Conferência de Entradas (TREINA não existe lá)
+  const BASE_CONFERENCIA = { demo: 'real', producao: 'fiscal' };
+
+  const irParaConferencia = (abrir) => {
+    const base = BASE_CONFERENCIA[ambiente];
+    if (!base) {
+      alert('A Conferência de Entradas não tem o banco TREINA. Troque para DEMO ou ENTER.');
+      return;
+    }
+    navigate('/conferencia-entradas', {
+      state: { origem: 'remarcacao', base, abrir, voltar: ultimaConsulta.current },
+    });
+  };
+
+  // Estável para não re-renderizar todas as linhas (ProductRow é memo)
+  const irParaConferenciaRef = useRef(irParaConferencia);
+  irParaConferenciaRef.current = irParaConferencia;
+  const abrirProdutoNaConferencia = useCallback(
+    (codpro) => irParaConferenciaRef.current({ tipo: 'produto', codpro: String(codpro).trim() }),
+    [],
+  );
+  const abrirNotaNaConferencia = (numord) => irParaConferencia({ tipo: 'nota', numord });
 
   const handleSelectNota = (numord) => {
     if (!podeSelecionarNota) {
@@ -151,6 +263,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   };
 
   const handleProdutosSelecionadosDoModal = useCallback(async (codigos) => {
+    consultaConferencia.current += 1;
+    setConferenciaNota(null);
     setLoadingAcao(true);
     try {
       const res = await api.post(`/precificacao/produtos-lote?ambiente=${ambiente}`, { 
@@ -162,6 +276,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       setProdutos(dados.map(adaptarProdutoDeEntrada));
       setSelecionados([]); 
       setSortConfig({ key: null, direction: 'asc' });
+      ultimaConsulta.current = { codigos, ambiente };
 
     } catch (err) {
       alert("Erro ao buscar os detalhes dos produtos em lote.");
@@ -172,6 +287,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
   const buscarDivergenciasMarkup = async () => {
     if (loading) return;
+    limparConferenciaNota();
+    ultimaConsulta.current = null;
     
     setLoading(true);
     try {
@@ -196,8 +313,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         setProdutos([]);
         // Sem alerta de "nenhum produto"
       }
-    } catch (error) {
-      console.error('Erro ao buscar divergências:', error);
+    } catch (err) {
+      logError('Erro ao buscar divergências:', err);
       alert('Erro ao carregar divergências de markup');
     } finally {
       setLoading(false);
@@ -334,8 +451,6 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
     for (let p of produtosMarcados) {
       try {
-        // 🔍 LOG PARA DEBUG - VERIFICA O ESTADO DAS FLAGS DE EDIÇÃO
-        
         // 🆕 Aplica arredondamento nos valores antes de enviar
         let mkpFinal = p.markup;
         let custoFinal = p.custo;
@@ -363,20 +478,18 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         // ✅ SÓ ENVIA ATUALIZAÇÃO DE MKP SE O USUÁRIO EDITOU MANUALMENTE E MARCOU A OPÇÃO
         if (opcoes.mkp && markupEditado) {
           await api.put(`/precificacao/atualizar-mkp`, null, { params: { codigo: p.id, novo_mkp: mkpFinal.toFixed(4), ambiente } });
-        } else {
         }
         
         // ✅ SÓ ENVIA ATUALIZAÇÃO DE CUSTO SE O USUÁRIO EDITOU MANUALMENTE E MARCOU A OPÇÃO
         if (opcoes.custo && custoEditado) {
           await api.put(`/precificacao/atualizar-custo`, null, { params: { codigo: p.id, novo_custo: custoFinal.toFixed(4), ambiente } });
-        } else {
         }
         
         // ✅ ENVIA REMARCAÇÃO SEMPRE (usando o preço editado ou sugerido)
         await api.put(`/precificacao/remarcar`, null, { params: { codigo: p.id, novo_preco: precoRemarcacao.toFixed(4), ambiente } });
 
-      } catch (error) { 
-        console.error(`Erro ao processar o produto ${p.id}:`, error);
+      } catch (err) { 
+        logError(`Erro ao processar o produto ${p.id}:`, err);
         erros++; 
       }
     }
@@ -403,7 +516,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           return p;
         }));
       } catch (err) {
-        console.error("Erro ao dar refresh nos itens atualizados", err);
+        logError("Erro ao dar refresh nos itens atualizados", err);
       }
     }
 
@@ -433,13 +546,18 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         preferencias={preferencias} 
         podeEditarCelulas={podeRecalcular}
         podeVerCustos={podeVerCustos}
+        onAbrirConferencia={podeAbrirConferencia ? abrirProdutoNaConferencia : undefined}
       />
     ));
-  }, [produtosExibidos, selecionados, preferencias, handleCellEdit, toggleCheck, podeRecalcular, podeVerCustos]);
+  }, [produtosExibidos, selecionados, preferencias, handleCellEdit, toggleCheck, podeRecalcular, podeVerCustos, podeAbrirConferencia, abrirProdutoNaConferencia]);
 
 
   return (
-    <div className="bg-[#09090b] min-h-screen text-zinc-300 font-sans selection:bg-blue-500/30 pb-10">
+    <div
+      data-escala
+      className="bg-[#09090b] min-h-[calc(100vh/var(--escala,1))] text-zinc-300 font-sans selection:bg-blue-500/30 pb-10"
+      style={estiloEscala(fonte)}
+    >
 
       <Suspense fallback={<div className="hidden">Loading...</div>}>
         {modalConfigOpen && (
@@ -514,12 +632,13 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
         {/* LADO DIREITO - Seletor BD, Admin e Avatar */}
         <div className="flex items-center gap-4">
-          
+          <ControleFonte tamanho={fonte} onMudar={mudarFonte} />
+
           {/* SELETOR DE BANCO DE DADOS */}
           <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 py-1 px-3 rounded-md shadow-sm">
             <span className="text-xs text-zinc-500 font-medium uppercase tracking-wider">BD:</span>
             <span className={`w-1.5 h-1.5 rounded-full ${ambiente === 'producao' ? 'bg-emerald-500' : ambiente === 'demo' ? 'bg-amber-500' : 'bg-blue-500'}`}></span>
-            <select className="bg-transparent text-sm font-medium text-zinc-300 outline-none cursor-pointer pr-4" value={ambiente} onChange={e => setAmbiente(e.target.value)}>
+            <select className="bg-transparent text-sm font-medium text-zinc-300 outline-none cursor-pointer pr-4" value={ambiente} onChange={e => { setAmbiente(e.target.value); limparConferenciaNota(); }}>
               <option value="producao" className="bg-zinc-900">ENTER</option>
               <option value="demo" className="bg-zinc-900">DEMO</option>
               <option value="treina" className="bg-zinc-900">TREINA</option>
@@ -683,8 +802,15 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           
         </div>
 
+        {conferenciaNota && (
+          <ConferenciaNotaInfo
+            dados={conferenciaNota}
+            onAbrirNaConferencia={podeAbrirConferencia ? abrirNotaNaConferencia : undefined}
+          />
+        )}
+
         <div className="bg-[#18181b] border border-zinc-800/80 rounded-lg shadow-sm overflow-hidden">
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-230px)] relative custom-scrollbar">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh/var(--escala,1)-230px)] relative custom-scrollbar">
             <table className="w-full text-[12px] text-left table-fixed">
               <thead className="sticky top-0 z-20 shadow-md">
                 <tr 

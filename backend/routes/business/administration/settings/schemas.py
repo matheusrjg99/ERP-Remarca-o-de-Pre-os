@@ -3,7 +3,7 @@ Schemas para o módulo de Configurações do Usuário.
 Define modelos Pydantic para validação de entrada e saída.
 """
 from pydantic import BaseModel, Field
-from typing import Dict, Any
+from typing import Dict, Any, Literal
 
 
 class PreferenciasUpdate(BaseModel):
@@ -20,6 +20,12 @@ class PreferenciasUpdate(BaseModel):
                 }
             }
         }
+
+
+class TamanhoFonteUpdate(BaseModel):
+    """Tamanho da letra do usuário em um módulo, em % do normal (cada módulo tem o seu)."""
+    modulo: Literal["remarcacao", "conferencia_entradas"]
+    tamanho_fonte: Literal[90, 100, 115, 130, 150]
 
 
 class PreferenciasResponse(BaseModel):

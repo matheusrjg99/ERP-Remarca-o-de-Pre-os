@@ -6,7 +6,7 @@ Apenas definição de endpoints, injeção de dependências e retorno de respost
 from fastapi import APIRouter, Depends, HTTPException
 from auth.seguranca import get_current_user
 from .services import SettingsService
-from .schemas import PreferenciasUpdate
+from .schemas import PreferenciasUpdate, TamanhoFonteUpdate
 
 
 
@@ -42,3 +42,15 @@ async def salvar_preferencias(dados: PreferenciasUpdate, current_user: dict = De
         raise HTTPException(status_code=500, detail="Erro ao salvar preferências.")
     
     return {"status": "sucesso"}
+
+
+@router.put("/tamanho-fonte")
+async def salvar_tamanho_fonte(dados: TamanhoFonteUpdate, current_user: dict = Depends(get_current_user)):
+    """
+    Grava o tamanho da letra do usuário logado em um módulo, sem mexer nas outras preferências.
+    Rota aberta (sem exigência de permissão específica).
+    """
+    service = SettingsService(usuario_logado=current_user.get('usuario_id'))
+    if not await service.salvar_tamanho_fonte(dados.modulo, dados.tamanho_fonte):
+        raise HTTPException(status_code=500, detail="Erro ao salvar o tamanho da letra.")
+    return {"modulo": dados.modulo, "tamanho_fonte": dados.tamanho_fonte}

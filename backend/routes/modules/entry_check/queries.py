@@ -41,6 +41,8 @@ _SELECT_ITENS = """
         a.valoripi AS valoripi,
 
         CAST(b.precocomp AS DECIMAL(18,4)) AS RS_CUSTO,
+        -- Custo do produto gravado na nota, no momento da entrada (ITNFENTCAD.custven)
+        CAST(a.custven AS DECIMAL(18,4)) AS RS_CUSTO_NOTA,
         CAST(b.precoven AS DECIMAL(18,4)) AS RS_VEN_REAL,
 
         CAST(CASE WHEN b.margemluc = 0 THEN 0 ELSE (b.margemluc/(100-b.margemluc))*100 END AS DECIMAL(18,2)) AS MKP,

@@ -13,6 +13,8 @@ export const COLUNAS = [
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   // Custo do produto por unidade de estoque (produtocad.precocomp), o mesmo "P. Custo" da Remarcação
   { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
+  // Custo gravado na nota no momento da entrada (ITNFENTCAD.custven)
+  { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', largura: 115, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
@@ -117,6 +119,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'UND', rotulo: 'Un.', alinhamento: 'center', tipo: 'texto' },
   { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },

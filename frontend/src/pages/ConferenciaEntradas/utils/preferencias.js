@@ -12,12 +12,13 @@ import {
 const MAX_RECENTES = 6;
 
 // Ajustes aplicados uma única vez às colunas que o usuário já tinha salvo:
-// a coluna fica visível, logo depois da âncora (v2: coluna nova; v3: Custo ao lado da lista)
+// a coluna fica visível, logo depois da âncora (v2: coluna nova; v3: Custo ao lado da lista; v4: Custo na nota)
 const AJUSTES_COLUNAS = [
   { chave: 'RS_LISTA_UN', depoisDe: 'RS_LISTA', versao: 2 },
   { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
+  { chave: 'RS_CUSTO_NOTA', depoisDe: 'RS_CUSTO', versao: 4 },
 ];
-export const VERSAO_COLUNAS = 3;
+export const VERSAO_COLUNAS = 4;
 
 function aplicarAjustes(visiveis, versao) {
   let lista = [...visiveis];

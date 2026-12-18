@@ -11,12 +11,13 @@ export const COLUNAS = [
   { chave: 'RS_LISTA', rotulo: 'Lista', largura: 100, alinhamento: 'right', tipo: 'moeda' },
   // Lista ÷ fator de conversão: preço por unidade de estoque, comparável entre notas
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
+  // Custo do produto por unidade de estoque (produtocad.precocomp), o mesmo "P. Custo" da Remarcação
+  { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_VEN_REAL', rotulo: 'Venda', largura: 105, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'MKP', rotulo: 'MKP', largura: 85, alinhamento: 'right', tipo: 'pct' },
   { chave: 'MKP_REAL', rotulo: 'MKP Real', largura: 95, alinhamento: 'right', tipo: 'pct' },
@@ -26,6 +27,13 @@ export const COLUNAS = [
 ];
 
 export const MAPA_COLUNAS = Object.fromEntries(COLUNAS.map((c) => [c.chave, c]));
+
+// Nome personalizado de coluna: até 40 caracteres, por usuário
+export const TAMANHO_MAXIMO_ROTULO = 40;
+
+/** Colunas com o nome que o usuário deu (sem nome próprio, fica o padrão) */
+export const comRotulos = (colunas, rotulos = {}) =>
+  colunas.map((c) => (rotulos[c.chave] ? { ...c, rotulo: rotulos[c.chave] } : c));
 export const COLUNAS_PADRAO = COLUNAS.map((c) => c.chave);
 
 // Disponibilidades conhecidas (chave normalizada -> rótulo exibido)
@@ -51,9 +59,9 @@ export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
 export const custoSubiu = (item, limite) =>
   item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
 
-// Até 4 casas: preço por unidade de estoque costuma ter frações de centavo
+// Sempre 2 casas (R$ 5,50), inclusive no preço por unidade de estoque
 const moeda = new Intl.NumberFormat('pt-BR', {
-  style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4,
+  style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 
 const paraNumero = (valor) => {

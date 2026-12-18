@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Package, Tags, Trophy } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, comVariacaoLista, COLUNAS_ENTRADAS,
+  formatarMoeda, formatarPercentual, formatarValor, comVariacaoLista, COLUNAS_ENTRADAS, comRotulos,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { BadgeDisponibilidade, Kpi } from './ui';
@@ -91,13 +91,14 @@ function TabelaFornecedores({ fornecedores, meses }) {
 }
 
 export default function PainelProduto({
-  historico, cores, limite, limiteAumento, podeRemarcar,
+  historico, cores, limite, limiteAumento, podeRemarcar, rotulos,
   onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso,
 }) {
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
   const entradas = useMemo(() => comVariacaoLista(historico.entradas), [historico.entradas]);
   const dif = Number(resumo.dif_mkp) || 0;
   const nomeArquivo = `historico_produto_${resumo.codpro}`;
+  const colunasEntradas = useMemo(() => comRotulos(COLUNAS_ENTRADAS, rotulos), [rotulos]);
 
   const pdf = () => {
     const ok = exportarPdf({
@@ -110,7 +111,7 @@ export default function PainelProduto({
         { rotulo: 'Markup real / cadastro', valor: `${formatarPercentual(resumo.mkp_real)} / ${formatarPercentual(resumo.mkp)}` },
         { rotulo: 'Último preço de lista', valor: formatarMoeda(resumo.ultimo_preco_lista) },
       ],
-      colunas: COLUNAS_ENTRADAS,
+      colunas: colunasEntradas,
       linhas: entradas,
     });
     if (!ok) onAviso('O navegador bloqueou a janela do PDF. Permita pop-ups para este site.');
@@ -184,10 +185,10 @@ export default function PainelProduto({
           </span>
           <div className="ml-auto flex items-center gap-3">
             <Seletor rotulo="Mostrar" opcoes={LIMITES} valor={limite} onMudar={onMudarLimite} />
-            <MenuExportar onCsv={() => exportarCsv(nomeArquivo, COLUNAS_ENTRADAS, entradas)} onPdf={pdf} />
+            <MenuExportar onCsv={() => exportarCsv(nomeArquivo, colunasEntradas, entradas)} onPdf={pdf} />
           </div>
         </div>
-        <TabelaEntradas entradas={entradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} />
+        <TabelaEntradas entradas={entradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} rotulos={rotulos} />
       </section>
     </div>
   );

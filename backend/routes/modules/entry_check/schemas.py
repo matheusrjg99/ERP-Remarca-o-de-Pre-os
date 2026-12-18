@@ -1,7 +1,7 @@
 """
 Schemas Pydantic do módulo Conferência de Entradas
 """
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field
 
 # 'real' -> bddemo | 'fiscal' -> Bdenter
@@ -135,3 +135,5 @@ class PreferenciasModulo(BaseModel):
     limite_aumento_lista: Optional[float] = Field(None, ge=0, le=1000)
     # Versão da lista de colunas que o usuário salvou (colunas novas entram visíveis uma única vez)
     versao_colunas: Optional[int] = Field(None, ge=1, le=100)
+    # Nome que o usuário deu a cada coluna (chave da coluna -> nome exibido)
+    rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)

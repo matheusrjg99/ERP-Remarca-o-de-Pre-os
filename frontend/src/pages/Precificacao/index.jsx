@@ -6,7 +6,8 @@ import ToggleSwitch from './components/ToggleSwitch';
 import ResizableHeader from './components/ResizableHeader';
 import ProductRow from './components/ProductRow';
 import UserAvatar from '../../components/UserAvatar';
-import { ArrowLeftRight, UserCog, Scale,Loader2, CircleCheck, Circle } from 'lucide-react';
+import { ArrowLeftRight, UserCog, Scale,Loader2 } from 'lucide-react';
+import ConferenciaNotaInfo from './components/ConferenciaNotaInfo';
 import { usePermissions } from '../../hooks/usePermissions';
 import { error as logError } from '@/utils/logger';
 
@@ -21,39 +22,6 @@ const ModalPesquisa = lazy(() => import('../../components/ModalPesquisa'));
 const ModalSelecaoNota = lazy(() => import('./components/ModalSelecaoNota'));
 const ModalUsuarios = lazy(() => import('../../components/ModalUsuarios'));
 const ModalLogs = lazy(() => import('../../components/ModalLogs'));
-
-const formatarDataHora = (valor) => {
-  const [data, hora = ''] = String(valor || '').split(' ');
-  const [a, m, d] = data.split('-');
-  return d ? `${d}/${m}/${a}${hora ? ` às ${hora.slice(0, 5)}` : ''}` : String(valor || '');
-};
-
-/** Linha discreta acima da tabela: quem conferiu a nota no módulo Conferência de Entradas */
-function SeloConferencia({ dados }) {
-  const nota = dados.numnota ? `NF ${dados.numnota}` : 'Nota';
-  const c = dados.conferencia;
-  return (
-    <div className="-mt-4 mb-2 flex justify-end">
-      {c ? (
-        <p
-          className="flex items-center gap-1.5 text-[11px] text-zinc-500 max-w-full"
-          title={c.observacao ? `Observação: ${c.observacao}` : undefined}
-        >
-          <CircleCheck size={12} className="text-emerald-500/80 flex-shrink-0" />
-          <span className="whitespace-nowrap">
-            {nota} conferida por <span className="text-zinc-300">{c.usuario_nome || '—'}</span> em {formatarDataHora(c.data_hora)}
-          </span>
-          {c.observacao && <span className="truncate italic text-zinc-400">· “{c.observacao}”</span>}
-        </p>
-      ) : (
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-600">
-          <Circle size={12} className="flex-shrink-0" />
-          {nota} ainda não conferida
-        </p>
-      )}
-    </div>
-  );
-}
 
 export default function Precificacao({ onLogout, onVoltarMenu }) {
   const usuarioLogadoId = localStorage.getItem('usuario') || "Sistema"; 
@@ -73,6 +41,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const podePersonalizarVisual = can('precificacao:consultar')
   const podeSelecionarNota = can('precificacao:consultar')
   const podeVerCustos = can('precificacao:consultar')
+  const podeAbrirConferencia = can('conferencia_entradas:consultar')
 
   const [modalRecalculoOpen, setModalRecalculoOpen] = useState(false);
   const [registro, setRegistro] = useState('');
@@ -157,14 +126,15 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   }, []);
 
   // Busca discreta do status de conferência; qualquer falha só deixa o selo de fora
-  const carregarConferenciaNota = async (isNumOrd, termo) => {
+  const carregarConferenciaNota = async (isNumOrd, termo, amb, numnota) => {
     const id = ++consultaConferencia.current;
     const ehNota = isNumOrd || (/^\d{6,}$/.test(String(termo)));
     if (!ehNota) return;
     try {
-      const params = { ambiente, ...(isNumOrd ? { numord: termo } : { numero: termo }) };
+      const params = { ambiente: amb, ...(isNumOrd ? { numord: termo } : { numero: termo }) };
       const res = await api.get('/conferencia-entradas/remarcacao/conferencia', { params });
-      if (id === consultaConferencia.current) setConferenciaNota(res.data || null);
+      const dados = res.data ? { ...res.data, numnota: res.data.numnota || numnota || null } : null;
+      if (id === consultaConferencia.current) setConferenciaNota(dados);
     } catch (err) {
       logError('Status de conferência da nota indisponível.', err);
     }
@@ -175,13 +145,17 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     setConferenciaNota(null);
   };
 
-  const buscar = async (isNumOrd = false, overrideRegistro = null) => {
+  // Última consulta carregada: a Conferência de Entradas usa para voltar exatamente a ela
+  const ultimaConsulta = useRef(null);
+
+  const buscar = async (isNumOrd = false, overrideRegistro = null, ambienteForcado = null, numnotaConhecida = null) => {
     limparConferenciaNota();
+    const amb = ambienteForcado || ambiente;
     try {
       const termoBusca = overrideRegistro || registro;
       if (!termoBusca) return;
 
-      const url = `/precificacao/produto/${termoBusca}?ambiente=${ambiente}${isNumOrd ? '&is_numord=true' : ''}`;
+      const url = `/precificacao/produto/${termoBusca}?ambiente=${amb}${isNumOrd ? '&is_numord=true' : ''}`;
       const res = await api.get(url);
 
       if (res.data && res.data.action === "select_note") {
@@ -194,49 +168,86 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       setProdutos(dados.map(adaptarProdutoDeEntrada));
       setSelecionados([]);
       setSortConfig({ key: null, direction: 'asc' }); 
-      carregarConferenciaNota(isNumOrd, termoBusca);
+      // Escolhida na janela de seleção: o número digitado é o da nota
+      const numnota = numnotaConhecida || (isNumOrd && /^\d+$/.test(registro) ? registro : null);
+      ultimaConsulta.current = { registro: String(termoBusca), isNumOrd, ambiente: amb, numnota };
+      carregarConferenciaNota(isNumOrd, termoBusca, amb, numnota);
     } catch { 
       alert("Erro na busca ou registro não encontrado."); 
     }
   };
 
   // ==========================================
-  // PRODUTOS ENVIADOS PELA CONFERÊNCIA DE ENTRADAS
-  // navigate('/remarcacao', { state: { origem, codigos, ambiente } })
+  // INTEGRAÇÃO COM A CONFERÊNCIA DE ENTRADAS
+  // Chegada: navigate('/remarcacao', { state: { origem: 'conferencia_entradas', ambiente,
+  //   codigos } })  -> carrega esses produtos
+  //   registro, isNumOrd, numnota } -> refaz essa consulta (nota ou código)
+  // Saída: duplo clique no código/descrição ou "Abrir na Conferência de Entradas"
   // ==========================================
   const location = useLocation();
   const navigate = useNavigate();
   const envioProcessado = useRef(false);
 
+  const carregarLote = async (codigos, amb) => {
+    setLoadingAcao(true);
+    try {
+      const res = await api.post(`/precificacao/produtos-lote?ambiente=${amb}`, { codigos });
+      const dados = Array.isArray(res.data) ? res.data : [res.data];
+      setProdutos(dados.map(adaptarProdutoDeEntrada));
+      setSelecionados([]);
+      setSortConfig({ key: null, direction: 'asc' });
+      ultimaConsulta.current = { codigos, ambiente: amb };
+    } catch (err) {
+      logError('Erro ao carregar produtos enviados pela Conferência de Entradas.', err);
+      alert('Não foi possível carregar os produtos enviados pela Conferência de Entradas.');
+    } finally {
+      setLoadingAcao(false);
+    }
+  };
+
   useEffect(() => {
     const envio = location.state;
-    if (envioProcessado.current || envio?.origem !== 'conferencia_entradas' || !envio.codigos?.length) return;
+    if (envioProcessado.current || envio?.origem !== 'conferencia_entradas') return;
+    if (!envio.codigos?.length && !envio.registro) return;
     envioProcessado.current = true;
     const ambienteEnvio = ['producao', 'demo', 'treina'].includes(envio.ambiente) ? envio.ambiente : ambiente;
     setAmbiente(ambienteEnvio);
-    consultaConferencia.current += 1;
-    setConferenciaNota(null);
+    limparConferenciaNota();
     // Limpa o state para um F5 não recarregar o envio
     navigate(location.pathname, { replace: true, state: null });
 
-    (async () => {
-      setLoadingAcao(true);
-      try {
-        const res = await api.post(`/precificacao/produtos-lote?ambiente=${ambienteEnvio}`, { codigos: envio.codigos });
-        const dados = Array.isArray(res.data) ? res.data : [res.data];
-        setProdutos(dados.map(adaptarProdutoDeEntrada));
-        setSelecionados([]);
-        setSortConfig({ key: null, direction: 'asc' });
-      } catch (err) {
-        logError('Erro ao carregar produtos enviados pela Conferência de Entradas.', err);
-        alert('Não foi possível carregar os produtos enviados pela Conferência de Entradas.');
-      } finally {
-        setLoadingAcao(false);
-      }
-    })();
+    if (envio.registro) {
+      setRegistro(String(envio.numnota || (envio.isNumOrd ? '' : envio.registro)));
+      buscar(!!envio.isNumOrd, String(envio.registro), ambienteEnvio, envio.numnota || null);
+    } else {
+      carregarLote(envio.codigos, ambienteEnvio);
+    }
     // Executa uma vez ao abrir a tela com um envio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Banco da Remarcação -> base da Conferência de Entradas (TREINA não existe lá)
+  const BASE_CONFERENCIA = { demo: 'real', producao: 'fiscal' };
+
+  const irParaConferencia = (abrir) => {
+    const base = BASE_CONFERENCIA[ambiente];
+    if (!base) {
+      alert('A Conferência de Entradas não tem o banco TREINA. Troque para DEMO ou ENTER.');
+      return;
+    }
+    navigate('/conferencia-entradas', {
+      state: { origem: 'remarcacao', base, abrir, voltar: ultimaConsulta.current },
+    });
+  };
+
+  // Estável para não re-renderizar todas as linhas (ProductRow é memo)
+  const irParaConferenciaRef = useRef(irParaConferencia);
+  irParaConferenciaRef.current = irParaConferencia;
+  const abrirProdutoNaConferencia = useCallback(
+    (codpro) => irParaConferenciaRef.current({ tipo: 'produto', codpro: String(codpro).trim() }),
+    [],
+  );
+  const abrirNotaNaConferencia = (numord) => irParaConferencia({ tipo: 'nota', numord });
 
   const handleSelectNota = (numord) => {
     if (!podeSelecionarNota) {
@@ -261,6 +272,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       setProdutos(dados.map(adaptarProdutoDeEntrada));
       setSelecionados([]); 
       setSortConfig({ key: null, direction: 'asc' });
+      ultimaConsulta.current = { codigos, ambiente };
 
     } catch (err) {
       alert("Erro ao buscar os detalhes dos produtos em lote.");
@@ -272,6 +284,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const buscarDivergenciasMarkup = async () => {
     if (loading) return;
     limparConferenciaNota();
+    ultimaConsulta.current = null;
     
     setLoading(true);
     try {
@@ -529,9 +542,10 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         preferencias={preferencias} 
         podeEditarCelulas={podeRecalcular}
         podeVerCustos={podeVerCustos}
+        onAbrirConferencia={podeAbrirConferencia ? abrirProdutoNaConferencia : undefined}
       />
     ));
-  }, [produtosExibidos, selecionados, preferencias, handleCellEdit, toggleCheck, podeRecalcular, podeVerCustos]);
+  }, [produtosExibidos, selecionados, preferencias, handleCellEdit, toggleCheck, podeRecalcular, podeVerCustos, podeAbrirConferencia, abrirProdutoNaConferencia]);
 
 
   return (
@@ -780,7 +794,10 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
         </div>
 
         {conferenciaNota && (
-          <SeloConferencia dados={conferenciaNota} />
+          <ConferenciaNotaInfo
+            dados={conferenciaNota}
+            onAbrirNaConferencia={podeAbrirConferencia ? abrirNotaNaConferencia : undefined}
+          />
         )}
 
         <div className="bg-[#18181b] border border-zinc-800/80 rounded-lg shadow-sm overflow-hidden">

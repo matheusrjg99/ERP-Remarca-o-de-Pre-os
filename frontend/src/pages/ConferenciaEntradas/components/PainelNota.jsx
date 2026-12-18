@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Settings2, FileText, Tags } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, LIMITE_DIF_MKP, MAPA_COLUNAS, custoSubiu,
+  formatarMoeda, formatarPercentual, formatarValor, LIMITE_DIF_MKP, MAPA_COLUNAS, comRotulos, custoSubiu,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { Kpi } from './ui';
@@ -18,8 +18,8 @@ const filtros = (limiteAumento) => [
 ];
 
 export default function PainelNota({
-  conferencia, colunasVisiveis, cores, limiteAumento, podeConferir, podeRemarcar,
-  onPersonalizar, onAbrirProduto, onEnviarRemarcacao, onMarcar, onDesmarcar, onAviso,
+  conferencia, colunasVisiveis, rotulos, cores, limiteAumento, podeConferir, podeRemarcar,
+  onPersonalizar, onAbrirProduto, onEnviarRemarcacao, onAbrirNaRemarcacao, onMarcar, onDesmarcar, onAviso,
 }) {
   const { resumo, itens, numord, status_conferencia: status } = conferencia;
   const [filtro, setFiltro] = useState('todos');
@@ -60,7 +60,7 @@ export default function PainelNota({
       return novo;
     });
 
-  const colunasExport = colunasVisiveis.map((c) => MAPA_COLUNAS[c]).filter(Boolean);
+  const colunasExport = comRotulos(colunasVisiveis.map((c) => MAPA_COLUNAS[c]).filter(Boolean), rotulos);
   const nomeArquivo = `conferencia_nota_${resumo.nota || numord}`;
   const pdf = () => {
     const ok = exportarPdf({
@@ -103,6 +103,15 @@ export default function PainelNota({
               {resumo.data && <> · chegada {formatarValor(resumo.data, 'data')}</>} · ordem {numord}
             </p>
           </div>
+          {onAbrirNaRemarcacao && (
+            <button
+              onClick={() => onAbrirNaRemarcacao(numord, resumo.nota)}
+              className="ml-auto px-3 py-1.5 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors"
+              title="Abrir todos os itens desta nota na Remarcação"
+            >
+              <Tags size={13} /> Abrir na Remarcação
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
           <Kpi rotulo="Itens" valor={resumo.quantidade_itens} />
@@ -206,6 +215,7 @@ export default function PainelNota({
         <TabelaItens
           itens={visiveis}
           colunasVisiveis={colunasVisiveis}
+          rotulos={rotulos}
           cores={cores}
           limiteAumento={limiteAumento}
           onAbrirProduto={onAbrirProduto}

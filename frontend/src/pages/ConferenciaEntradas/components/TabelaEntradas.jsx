@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { COLUNAS_ENTRADAS, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
+import { COLUNAS_ENTRADAS, comRotulos, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel, Variacao } from './ui';
 
-export default function TabelaEntradas({ entradas, onAbrirNota, limiteAumento = 0 }) {
+export default function TabelaEntradas({ entradas, onAbrirNota, limiteAumento = 0, rotulos }) {
+  const colunas = useMemo(() => comRotulos(COLUNAS_ENTRADAS, rotulos), [rotulos]);
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
   const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
 
@@ -12,7 +13,7 @@ export default function TabelaEntradas({ entradas, onAbrirNota, limiteAumento = 
       <table className="w-full text-[13px] text-zinc-300 border-collapse">
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>
-            {COLUNAS_ENTRADAS.map((col) => (
+            {colunas.map((col) => (
               <CabecalhoOrdenavel
                 key={col.chave}
                 coluna={col}
@@ -26,11 +27,13 @@ export default function TabelaEntradas({ entradas, onAbrirNota, limiteAumento = 
           {linhas.map((e, idx) => (
             <tr
               key={`${e.numord}-${idx}`}
-              className={`border-b border-zinc-800/60 hover:bg-blue-500/[0.07] transition-colors ${
+              onDoubleClick={() => onAbrirNota(e.numord)}
+              title="Duplo clique: conferir esta nota"
+              className={`cursor-pointer select-none border-b border-zinc-800/60 hover:bg-blue-500/[0.07] transition-colors ${
                 idx % 2 === 1 ? 'bg-zinc-900/30' : ''
               }`}
             >
-              {COLUNAS_ENTRADAS.map((col) => {
+              {colunas.map((col) => {
                 let conteudo;
                 if (col.tipo === 'pct_custo') conteudo = <Variacao valor={e.VAR_LISTA} limite={limiteAumento} subirEhRuim />;
                 else if (col.chave === 'nota')

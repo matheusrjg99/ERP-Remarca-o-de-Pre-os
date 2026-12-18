@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { X, ChevronUp, ChevronDown, Columns3, Palette, RotateCcw, BellRing } from 'lucide-react';
 import {
-  COLUNAS_PADRAO, CORES_PADRAO, DISPONIBILIDADES, MAPA_COLUNAS, LIMITE_AUMENTO_LISTA_PADRAO,
+  COLUNAS_PADRAO, COLUNAS_ENTRADAS, CORES_PADRAO, DISPONIBILIDADES, MAPA_COLUNAS, LIMITE_AUMENTO_LISTA_PADRAO,
+  TAMANHO_MAXIMO_ROTULO,
 } from '../utils/colunas';
+import { normalizarRotulos } from '../utils/preferencias';
+
+// Colunas que só existem no histórico de entradas do produto
+const SO_HISTORICO = COLUNAS_ENTRADAS.filter((c) => !MAPA_COLUNAS[c.chave]);
 
 const SUGESTOES = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#71717a'];
 
-export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteAtual, onSalvar, onClose }) {
+export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteAtual, rotulosAtuais, onSalvar, onClose }) {
   const [aba, setAba] = useState('colunas');
   // Ordem completa: visíveis primeiro (na ordem do usuário), depois as ocultas
   const [ordem, setOrdem] = useState(() => [
@@ -14,6 +19,8 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
     ...COLUNAS_PADRAO.filter((c) => !visiveisAtuais.includes(c)),
   ]);
   const [visiveis, setVisiveis] = useState(() => new Set(visiveisAtuais));
+  const [rotulos, setRotulos] = useState(() => ({ ...(rotulosAtuais || {}) }));
+  const renomear = (chave, nome) => setRotulos((r) => ({ ...r, [chave]: nome.slice(0, TAMANHO_MAXIMO_ROTULO) }));
   const [cores, setCores] = useState(() => ({ ...CORES_PADRAO, ...coresAtuais }));
   const [limite, setLimite] = useState(String(limiteAtual ?? LIMITE_AUMENTO_LISTA_PADRAO).replace('.', ','));
   const limiteNumero = Number(String(limite).replace(',', '.'));
@@ -40,6 +47,7 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
     if (aba === 'colunas') {
       setOrdem([...COLUNAS_PADRAO]);
       setVisiveis(new Set(COLUNAS_PADRAO));
+      setRotulos({});
     } else if (aba === 'cores') {
       setCores({ ...CORES_PADRAO });
     } else {
@@ -53,7 +61,7 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
       setAba('alertas');
       return;
     }
-    onSalvar(resultado.length ? resultado : [...COLUNAS_PADRAO], cores, limiteNumero);
+    onSalvar(resultado.length ? resultado : [...COLUNAS_PADRAO], cores, limiteNumero, normalizarRotulos(rotulos));
   };
 
   const abaBtn = (id, Icone, rotulo) => (
@@ -90,6 +98,11 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
 
         <div className="p-5 overflow-y-auto custom-scrollbar flex-1">
           {aba === 'colunas' ? (
+            <>
+            <p className="text-xs text-zinc-500 mb-3">
+              Marque as colunas que quer ver, mude a ordem com as setas e, se quiser, dê outro nome a cada uma.
+              Em branco, fica o nome padrão.
+            </p>
             <ul className="space-y-1">
               {ordem.map((chave, idx) => (
                 <li
@@ -103,12 +116,16 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
                     className="accent-blue-600 w-4 h-4 cursor-pointer"
                     id={`col-${chave}`}
                   />
-                  <label
-                    htmlFor={`col-${chave}`}
-                    className={`flex-1 text-sm cursor-pointer ${visiveis.has(chave) ? 'text-zinc-200' : 'text-zinc-500'}`}
-                  >
-                    {MAPA_COLUNAS[chave].rotulo}
-                  </label>
+                  <input
+                    value={rotulos[chave] ?? ''}
+                    onChange={(e) => renomear(chave, e.target.value)}
+                    placeholder={MAPA_COLUNAS[chave].rotulo}
+                    aria-label={`Nome da coluna ${MAPA_COLUNAS[chave].rotulo}`}
+                    title={`Nome padrão: ${MAPA_COLUNAS[chave].rotulo}`}
+                    className={`flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm outline-none placeholder:text-inherit ${
+                      visiveis.has(chave) ? 'text-zinc-200' : 'text-zinc-500'
+                    }`}
+                  />
                   <button
                     onClick={() => mover(idx, -1)}
                     disabled={idx === 0}
@@ -128,6 +145,24 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
                 </li>
               ))}
             </ul>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mt-5 mb-2">
+              Somente no histórico do produto
+            </p>
+            <ul className="space-y-1">
+              {SO_HISTORICO.map((c) => (
+                <li key={c.chave} className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50">
+                  <input
+                    value={rotulos[c.chave] ?? ''}
+                    onChange={(e) => renomear(c.chave, e.target.value)}
+                    placeholder={c.rotulo}
+                    aria-label={`Nome da coluna ${c.rotulo}`}
+                    title={`Nome padrão: ${c.rotulo}`}
+                    className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm text-zinc-200 outline-none placeholder:text-inherit"
+                  />
+                </li>
+              ))}
+            </ul>
+            </>
           ) : aba === 'alertas' ? (
             <div className="space-y-3">
               <label htmlFor="limite-aumento" className="block text-sm text-zinc-200">Alerta de aumento de custo</label>

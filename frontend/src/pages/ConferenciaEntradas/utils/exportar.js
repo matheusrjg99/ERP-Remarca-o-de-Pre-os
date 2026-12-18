@@ -12,7 +12,7 @@ function valorCsv(valor, tipo) {
   if (valor === null || valor === undefined || valor === '') return '';
   if (['moeda', 'num', 'pct', 'pct_diff', 'pct_custo'].includes(tipo)) {
     const n = Number(valor);
-    return Number.isFinite(n) ? n.toFixed(tipo === 'moeda' ? 4 : 2).replace('.', ',') : '';
+    return Number.isFinite(n) ? n.toFixed(2).replace('.', ',') : '';
   }
   if (tipo === 'data') return formatarValor(valor, 'data');
   return String(valor);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2,
 } from 'lucide-react';
@@ -60,12 +60,18 @@ function mensagemErro(err) {
 
 export default function ConferenciaEntradas({ onLogout }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Chegada pela Remarcação: { origem: 'remarcacao', base, abrir: {tipo, codpro|numord}, voltar }
+  const [entrada] = useState(() => (location.state?.origem === 'remarcacao' ? location.state : null));
+  const entradaProcessada = useRef(false);
+  // Consulta da Remarcação para onde o botão "Voltar para a Remarcação" leva
+  const [voltarRemarcacao] = useState(() => entrada?.voltar || null);
   const { can, loading: permissoesCarregando } = usePermissions();
   const usuarioLogado = localStorage.getItem('nome_usuario') || localStorage.getItem('usuario') || 'Usuário';
 
-  const [base, setBase] = useState('real');
-  const [modo, setModo] = useState('nota');
-  const [termo, setTermo] = useState('');
+  const [base, setBase] = useState(() => (['real', 'fiscal'].includes(entrada?.base) ? entrada.base : 'real'));
+  const [modo, setModo] = useState(() => (entrada?.abrir?.tipo === 'produto' ? 'produto' : 'nota'));
+  const [termo, setTermo] = useState(() => (entrada?.abrir?.tipo === 'produto' ? entrada.abrir.codpro || '' : ''));
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState(null); // { tipo: 'ok' | 'erro', texto }
@@ -212,17 +218,17 @@ export default function ConferenciaEntradas({ onLogout }) {
     });
   };
 
-  const abrirNota = (numord, empilhar = false) => {
+  const abrirNota = (numord, empilhar = false, b = base) => {
     setNotasParaSelecao(null);
     executar(async () => {
-      mostrar({ tipo: 'nota', dados: await entryCheckService.conferirNota(numord, base) }, empilhar);
+      mostrar({ tipo: 'nota', dados: await entryCheckService.conferirNota(numord, b) }, empilhar);
     });
   };
 
-  const abrirProduto = (codpro, empilhar = false) => {
+  const abrirProduto = (codpro, empilhar = false, b = base) => {
     setProdutosParaSelecao(null);
     executar(async () => {
-      const dados = await entryCheckService.historicoProduto(codpro, base, limite, meses);
+      const dados = await entryCheckService.historicoProduto(codpro, b, limite, meses);
       mostrar({ tipo: 'produto', dados, codpro }, empilhar);
     });
   };
@@ -279,10 +285,45 @@ export default function ConferenciaEntradas({ onLogout }) {
     });
   };
 
-  const aplicarPreferencias = (visiveis, cores, limiteAumento) => {
+  // Volta para a Remarcação refazendo a consulta que estava aberta lá
+  const voltarParaRemarcacao = () => {
+    const v = voltarRemarcacao || {};
+    navigate('/remarcacao', {
+      state: {
+        origem: 'conferencia_entradas',
+        ambiente: v.ambiente || AMBIENTE_REMARCACAO[base],
+        ...(v.codigos ? { codigos: v.codigos } : {}),
+        ...(v.registro ? { registro: v.registro, isNumOrd: !!v.isNumOrd, numnota: v.numnota || null } : {}),
+      },
+    });
+  };
+
+  const abrirNotaNaRemarcacao = (numord, numnota) => {
+    navigate('/remarcacao', {
+      state: {
+        origem: 'conferencia_entradas', ambiente: AMBIENTE_REMARCACAO[base],
+        registro: String(numord), isNumOrd: true, numnota: numnota || null,
+      },
+    });
+  };
+
+  // Abre o que a Remarcação pediu (produto do duplo clique ou nota do selo de conferência)
+  useEffect(() => {
+    if (!entrada || entradaProcessada.current || permissoesCarregando || !podeConsultar) return;
+    entradaProcessada.current = true;
+    // Limpa o state para um F5 não repetir a abertura (o botão de voltar continua na tela)
+    navigate(location.pathname, { replace: true, state: null });
+    const { abrir } = entrada;
+    if (abrir?.tipo === 'produto' && abrir.codpro) abrirProduto(abrir.codpro, false, base);
+    else if (abrir?.tipo === 'nota' && abrir.numord) abrirNota(abrir.numord, false, base);
+    // Só na chegada
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissoesCarregando, podeConsultar]);
+
+  const aplicarPreferencias = (visiveis, cores, limiteAumento, rotulos) => {
     atualizarPrefs(
-      { ...prefs, visiveis, cores, limite_aumento_lista: limiteAumento },
-      ['visiveis', 'versao_colunas', 'cores', 'limite_aumento_lista'],
+      { ...prefs, visiveis, cores, limite_aumento_lista: limiteAumento, rotulos },
+      ['visiveis', 'versao_colunas', 'cores', 'limite_aumento_lista', 'rotulos'],
     );
     setModalPersonalizar(false);
   };
@@ -458,6 +499,16 @@ export default function ConferenciaEntradas({ onLogout }) {
               </div>
             )}
 
+            {voltarRemarcacao && (
+              <button
+                onClick={voltarParaRemarcacao}
+                className="mb-3 mr-4 inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
+                title="Voltar à consulta que estava aberta na Remarcação"
+              >
+                <ArrowLeft size={14} /> Voltar para a Remarcação
+                {voltarRemarcacao.numnota ? ` (NF ${voltarRemarcacao.numnota})` : ''}
+              </button>
+            )}
             {pilha.length > 0 && visao && (
               <button onClick={voltar} className="mb-3 inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-200 transition-colors">
                 <ArrowLeft size={14} /> Voltar para{' '}
@@ -471,6 +522,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                   key={`${base}-${visao.dados.numord}`}
                   conferencia={visao.dados}
                   colunasVisiveis={prefs.visiveis}
+                  rotulos={prefs.rotulos}
                   cores={prefs.cores}
                   limiteAumento={prefs.limite_aumento_lista}
                   podeConferir={podeConferir}
@@ -478,6 +530,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                   onPersonalizar={() => setModalPersonalizar(true)}
                   onAbrirProduto={(cod) => abrirProduto(String(cod).trim(), true)}
                   onEnviarRemarcacao={enviarRemarcacao}
+                  onAbrirNaRemarcacao={podeRemarcar ? abrirNotaNaRemarcacao : undefined}
                   onMarcar={marcar}
                   onDesmarcar={desmarcar}
                   onAviso={(t) => avisar(t, 'erro')}
@@ -486,6 +539,7 @@ export default function ConferenciaEntradas({ onLogout }) {
               {visao?.tipo === 'produto' && (
                 <PainelProduto
                   historico={visao.dados}
+                  rotulos={prefs.rotulos}
                   cores={prefs.cores}
                   limite={limite}
                   limiteAumento={prefs.limite_aumento_lista}
@@ -567,6 +621,7 @@ export default function ConferenciaEntradas({ onLogout }) {
           visiveisAtuais={prefs.visiveis}
           coresAtuais={prefs.cores}
           limiteAtual={prefs.limite_aumento_lista}
+          rotulosAtuais={prefs.rotulos}
           onSalvar={aplicarPreferencias}
           onClose={() => setModalPersonalizar(false)}
         />

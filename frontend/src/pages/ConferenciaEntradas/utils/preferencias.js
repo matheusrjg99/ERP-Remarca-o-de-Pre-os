@@ -1,4 +1,6 @@
-import { COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO } from './colunas';
+import {
+  COLUNAS, COLUNAS_ENTRADAS, COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO, TAMANHO_MAXIMO_ROTULO,
+} from './colunas';
 
 /**
  * Preferências do módulo.
@@ -9,17 +11,36 @@ import { COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO } from './col
 
 const MAX_RECENTES = 6;
 
-// Colunas criadas depois que o usuário já tinha salvo as dele: entram visíveis, ao lado da âncora
-const COLUNAS_NOVAS = [{ chave: 'RS_LISTA_UN', depoisDe: 'RS_LISTA', versao: 2 }];
-export const VERSAO_COLUNAS = 2;
+// Ajustes aplicados uma única vez às colunas que o usuário já tinha salvo:
+// a coluna fica visível, logo depois da âncora (v2: coluna nova; v3: Custo ao lado da lista)
+const AJUSTES_COLUNAS = [
+  { chave: 'RS_LISTA_UN', depoisDe: 'RS_LISTA', versao: 2 },
+  { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
+];
+export const VERSAO_COLUNAS = 3;
 
-function incluirColunasNovas(visiveis, versao) {
-  const lista = [...visiveis];
-  COLUNAS_NOVAS.filter((c) => versao < c.versao && !lista.includes(c.chave)).forEach((c) => {
+function aplicarAjustes(visiveis, versao) {
+  let lista = [...visiveis];
+  AJUSTES_COLUNAS.filter((c) => versao < c.versao).forEach((c) => {
+    lista = lista.filter((k) => k !== c.chave);
     const pos = lista.indexOf(c.depoisDe);
     lista.splice(pos >= 0 ? pos + 1 : lista.length, 0, c.chave);
   });
   return lista;
+}
+
+const CHAVES_RENOMEAVEIS = new Set([...COLUNAS, ...COLUNAS_ENTRADAS].map((c) => c.chave));
+
+/** Só nomes de colunas conhecidas, sem espaços sobrando e no tamanho máximo */
+export function normalizarRotulos(bruto) {
+  const rotulos = {};
+  if (bruto && typeof bruto === 'object') {
+    Object.entries(bruto).forEach(([chave, nome]) => {
+      const limpo = typeof nome === 'string' ? nome.trim().slice(0, TAMANHO_MAXIMO_ROTULO) : '';
+      if (CHAVES_RENOMEAVEIS.has(chave) && limpo) rotulos[chave] = limpo;
+    });
+  }
+  return rotulos;
 }
 
 const chaveStorage = () => {
@@ -31,7 +52,7 @@ const chaveStorage = () => {
 export function normalizar(bruto = {}) {
   const versao = Number(bruto.versao_colunas) || 1;
   const visiveis = Array.isArray(bruto.visiveis)
-    ? incluirColunasNovas([...new Set(bruto.visiveis.filter((c) => COLUNAS_PADRAO.includes(c)))], versao)
+    ? aplicarAjustes([...new Set(bruto.visiveis.filter((c) => COLUNAS_PADRAO.includes(c)))], versao)
     : [];
   const cores = { ...CORES_PADRAO };
   Object.keys(CORES_PADRAO).forEach((k) => {
@@ -45,6 +66,7 @@ export function normalizar(bruto = {}) {
   return {
     visiveis: visiveis.length ? visiveis : [...COLUNAS_PADRAO],
     versao_colunas: VERSAO_COLUNAS,
+    rotulos: normalizarRotulos(bruto.rotulos),
     cores,
     recentes,
     limite_aumento_lista: Number.isFinite(limite) && limite >= 0 ? limite : LIMITE_AUMENTO_LISTA_PADRAO,

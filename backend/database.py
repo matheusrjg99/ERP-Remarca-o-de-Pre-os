@@ -1,6 +1,20 @@
 import aioodbc
+import asyncio
+import logging
 import os
 from typing import List, Dict, Any, Optional
+
+logger = logging.getLogger(__name__)
+
+# Sinais de que a conexão com o SQL Server caiu (rede, firewall, servidor reiniciado),
+# e não de erro na consulta: 08S01 = falha de vínculo de comunicação,
+# 10053/10054 = conexão abortada/redefinida, "Erro geral de rede"
+SINAIS_QUEDA_CONEXAO = ("08S01", "10053", "10054", "ConnectionRead", "ConnectionWrite", "Erro geral de rede", "General network error")
+
+
+def _conexao_caiu(erro: Exception) -> bool:
+    texto = str(erro)
+    return any(sinal in texto for sinal in SINAIS_QUEDA_CONEXAO)
 
 class Sql:
     def __init__(self, banco_dados: str):
@@ -27,8 +41,30 @@ class Sql:
         except Exception:
             return None
 
-# MUDANÇA 3: A função inteira vira async
 async def executar_query(
+    banco: str,
+    query: str,
+    params: tuple = None,
+    usuario: str = "SISTEMA",
+    endpoint: str = "/",
+    is_select: bool = True
+) -> Any:
+    """
+    Executa comandos SQL com auditoria automática e legível na tabela API_LOGS (Assíncrono).
+    Consulta (SELECT) que perde a conexão no meio é repetida uma vez com conexão nova;
+    escrita não é repetida, para não gravar duas vezes.
+    """
+    resultado = await _executar_query_uma_vez(banco, query, params, usuario, endpoint, is_select)
+    if is_select and isinstance(resultado, dict) and resultado.get("conexao_caiu"):
+        logger.warning(f"Conexão com {banco} caiu em {endpoint}; repetindo a consulta uma vez.")
+        await asyncio.sleep(0.5)
+        resultado = await _executar_query_uma_vez(banco, query, params, usuario, endpoint, is_select)
+    if isinstance(resultado, dict):
+        resultado.pop("conexao_caiu", None)
+    return resultado
+
+
+async def _executar_query_uma_vez(
     banco: str, 
     query: str, 
     params: tuple = None, 
@@ -47,6 +83,7 @@ async def executar_query(
     if not conn:
         return {"erro": "Falha na conexão com o banco de dados"}
 
+    cursor = None
     try:
         # MUDANÇA 5: Aguardar a criação do cursor
         cursor = await conn.cursor()
@@ -115,10 +152,19 @@ async def executar_query(
         return resultado if is_select else True
 
     except Exception as e:
-        # MUDANÇA 9: Aguardar o rollback
-        await conn.rollback()
+        # Com a conexão caída, rollback e close também falham: não podem esconder o erro original
+        try:
+            await conn.rollback()
+        except Exception:
+            pass
+        if _conexao_caiu(e):
+            logger.error(f"Conexão com o banco {banco} caiu ({endpoint}): {e}")
+            return {"erro": "A conexão com o banco de dados caiu durante a consulta. Tente novamente.", "conexao_caiu": True}
         return {"erro": str(e)}
     finally:
-        # MUDANÇA 10: Aguardar o fechamento das portas
-        await cursor.close()
-        await conn.close()
+        for fechar in (cursor.close if cursor else None, conn.close):
+            if fechar:
+                try:
+                    await fechar()
+                except Exception:
+                    pass

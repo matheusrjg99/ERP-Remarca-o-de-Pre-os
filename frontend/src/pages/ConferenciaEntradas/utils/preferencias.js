@@ -18,7 +18,7 @@ const AJUSTES_COLUNAS = [
   { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
   { chave: 'RS_CUSTO_NOTA', depoisDe: 'RS_CUSTO', versao: 4 },
 ];
-export const VERSAO_COLUNAS = 5;
+export const VERSAO_COLUNAS = 6;
 
 // v5: colunas de custo na comparação de fornecedores, antes das de lista
 const CUSTO_FORNECEDORES = ['ultimo_custo', 'menor_custo', 'media_custo'];
@@ -115,7 +115,10 @@ export function normalizar(bruto = {}) {
           ? salvo.visiveis.map((c) => (c === 'VAR_LISTA' ? 'VAR_CUSTO' : c))
           : t === 'fornecedores' && Array.isArray(salvo?.visiveis) && versao < 5
             ? comCustoFornecedores(salvo.visiveis)
-            : salvo?.visiveis;
+            : t === 'recentes' && Array.isArray(salvo?.visiveis) && versao < 6 && !salvo.visiveis.includes('numord')
+              // v6: ordem (numord) ao lado do número da nota, para separar notas de mesmo número
+              ? salvo.visiveis.flatMap((c) => (c === 'numnota' ? ['numnota', 'numord'] : [c]))
+              : salvo?.visiveis;
         return [t, { visiveis: normalizarVisiveis(visiveisSalvas, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
       }),
     ),

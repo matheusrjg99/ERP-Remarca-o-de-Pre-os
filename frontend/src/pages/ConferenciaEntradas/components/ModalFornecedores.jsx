@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Receipt, Tag, Trophy, Users, X } from 'lucide-react';
+import { List, Table2, Trophy, X } from 'lucide-react';
 import { formatarMoeda, formatarPercentual, formatarValor } from '../utils/colunas';
 import { BotaoPersonalizar } from './ui';
 
@@ -7,59 +7,120 @@ const MESES = [6, 12, 24];
 
 // O melhor fornecedor é o de menor último valor no critério escolhido
 const CRITERIOS = {
-  custo: {
-    rotulo: 'Custo na nota',
-    chave: 'ultimo_custo',
-    icone: Receipt,
-    explicacao: 'último custo gravado na nota de cada fornecedor',
-    grupo: ['ultimo_custo', 'menor_custo', 'media_custo'],
-  },
-  lista: {
-    rotulo: 'Preço de lista',
-    chave: 'ultimo_lista',
-    icone: Tag,
-    explicacao: 'último preço de lista de cada fornecedor, dividido pela conversão',
-    grupo: ['ultimo_lista', 'menor_lista', 'media_lista'],
-  },
+  custo: { rotulo: 'Custo na nota', ultimo: 'ultimo_custo', menor: 'menor_custo', medio: 'media_custo', nome: 'custo' },
+  lista: { rotulo: 'Preço de lista', ultimo: 'ultimo_lista', menor: 'menor_lista', medio: 'media_lista', nome: 'preço de lista' },
 };
 
 const valido = (v) => v !== null && v !== undefined && Number(v) > 0;
-const grupoDa = (chave) => Object.keys(CRITERIOS).find((c) => CRITERIOS[c].grupo.includes(chave)) || null;
 
-/** Melhor fornecedor de um critério: { fornecedor, valor } */
-function melhorDe(fornecedores, chave) {
-  return fornecedores
-    .filter((f) => valido(f[chave]))
-    .reduce((m, f) => (!m || Number(f[chave]) < m.valor ? { fornecedor: f.fornecedor, valor: Number(f[chave]) } : m), null);
+function Segmentado({ opcoes, valor, onMudar, rotulo }) {
+  return (
+    <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-md" role="group" aria-label={rotulo}>
+      {opcoes.map((o) => (
+        <button
+          key={o.id}
+          onClick={() => onMudar(o.id)}
+          aria-pressed={valor === o.id}
+          className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap border transition-colors ${
+            valor === o.id ? 'bg-zinc-800 text-zinc-100 border-zinc-700' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
+          }`}
+        >
+          {o.rotulo}
+        </button>
+      ))}
+    </div>
+  );
 }
 
-function CartaoCriterio({ id, ativo, melhor, onEscolher }) {
-  const c = CRITERIOS[id];
-  const Icone = c.icone;
+/** Uma linha por fornecedor: quanto mais longa a barra, mais acima do melhor */
+function Linha({ f, c, posicao, melhor, maiorDiferenca }) {
+  const valor = valido(f[c.ultimo]) ? Number(f[c.ultimo]) : null;
+  const eMelhor = valor !== null && valor === melhor;
+  const acima = valor !== null && melhor ? (valor / melhor - 1) * 100 : null;
+  const barra = acima > 0 && maiorDiferenca > 0 ? Math.max(4, (acima / maiorDiferenca) * 100) : 0;
+
   return (
-    <button
-      onClick={() => onEscolher(id)}
-      aria-pressed={ativo}
-      className={`flex-1 min-w-[220px] text-left rounded-lg border px-4 py-3 transition-colors ${
-        ativo
-          ? 'border-blue-500/60 bg-blue-500/10 ring-1 ring-blue-500/30'
-          : 'border-zinc-700 bg-zinc-800/40 hover:bg-zinc-800 hover:border-zinc-600'
-      }`}
+    <li className={`grid grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:grid-cols-[1.75rem_minmax(0,1fr)_minmax(80px,140px)_auto] items-center gap-x-4 px-5 py-3 ${
+      eMelhor ? 'bg-emerald-500/[0.05]' : ''
+    }`}
     >
-      <span className="flex items-center gap-2 text-xs font-medium text-zinc-400">
-        <Icone size={14} className={ativo ? 'text-blue-400' : 'text-zinc-500'} />
-        Melhor {c.rotulo.toLowerCase()}
-        {ativo && <span className="ml-auto text-[11px] text-blue-300">comparando por este</span>}
+      <span className={`text-xs tabular-nums text-center ${eMelhor ? 'text-emerald-400' : 'text-zinc-600'}`}>
+        {eMelhor ? <Trophy size={14} className="mx-auto" aria-label="Melhor" /> : valor !== null ? `${posicao}º` : '—'}
       </span>
-      {melhor ? (
-        <>
-          <span className="block mt-1 text-xl font-semibold text-zinc-50 tabular-nums">{formatarMoeda(melhor.valor)}</span>
-          <span className="block text-sm text-zinc-300 truncate" title={melhor.fornecedor}>{melhor.fornecedor}</span>
-        </>
-      ) : (
-        <span className="block mt-1 text-sm text-zinc-500">Sem valores no período</span>
-      )}
-    </button>
+
+      <div className="min-w-0">
+        <p className={`text-sm truncate ${eMelhor ? 'text-zinc-50 font-medium' : 'text-zinc-200'}`} title={f.fornecedor}>
+          {f.fornecedor}
+        </p>
+        <p className="text-xs text-zinc-500 truncate">
+          {f.compras} {f.compras === 1 ? 'compra' : 'compras'}
+          {f.ultima_compra && <> · última em {formatarValor(f.ultima_compra, 'data')}</>}
+          {valido(f[c.menor]) && <> · menor {formatarMoeda(f[c.menor])}</>}
+          {valido(f[c.medio]) && <> · médio {formatarMoeda(f[c.medio])}</>}
+        </p>
+      </div>
+
+      <div className={`hidden sm:block h-1 rounded-full overflow-hidden ${valor !== null ? 'bg-zinc-800/80' : ''}`} aria-hidden="true">
+        {barra > 0 && <div className="h-full rounded-full bg-rose-400/60" style={{ width: `${barra}%` }} />}
+      </div>
+
+      <div className="text-right min-w-[92px]">
+        {valor !== null ? (
+          <>
+            <p className={`text-sm font-semibold tabular-nums ${eMelhor ? 'text-emerald-400' : 'text-zinc-100'}`}>
+              {formatarMoeda(valor)}
+            </p>
+            <p className={`text-xs tabular-nums ${eMelhor ? 'text-emerald-500/80' : 'text-rose-300/80'}`}>
+              {eMelhor ? 'melhor' : acima > 0.005 ? `+${formatarPercentual(acima)}` : 'empate'}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-zinc-600">sem {c.nome}</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Tabela completa, com as colunas do Personalizar */
+function TabelaCompleta({ linhas, colunas, chave, melhor }) {
+  return (
+    <table className="w-full text-[13px] text-zinc-300 border-collapse">
+      <thead className="sticky top-0 bg-zinc-900 z-10">
+        <tr className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          {colunas.map((col, i) => (
+            <th
+              key={col.chave}
+              className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2.5 border-b border-zinc-800 whitespace-nowrap ${
+                col.alinhamento === 'right' ? 'text-right' : 'text-left'
+              } ${col.chave === chave ? 'text-zinc-200' : ''}`}
+            >
+              {col.rotulo}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {linhas.map((f) => {
+          const eMelhor = valido(f[chave]) && Number(f[chave]) === melhor;
+          return (
+            <tr key={f.fornecedor} className="border-b border-zinc-800/60">
+              {colunas.map((col, i) => (
+                <td
+                  key={col.chave}
+                  className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
+                    col.chave === 'fornecedor' ? 'max-w-[260px] truncate' : 'whitespace-nowrap'
+                  } ${col.chave === chave && eMelhor ? 'text-emerald-400 font-medium' : ''}`}
+                  title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
+                >
+                  {formatarValor(f[col.chave], col.tipo)}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -67,7 +128,8 @@ export default function ModalFornecedores({
   produto, fornecedores, meses, colunas, onMudarMeses, onPersonalizar, ignorarEsc, onClose,
 }) {
   const [criterio, setCriterio] = useState('custo');
-  const { chave } = CRITERIOS[criterio];
+  const [visao, setVisao] = useState('lista');
+  const c = CRITERIOS[criterio];
 
   useEffect(() => {
     const esc = (e) => e.key === 'Escape' && !ignorarEsc && onClose();
@@ -75,191 +137,97 @@ export default function ModalFornecedores({
     return () => document.removeEventListener('keydown', esc);
   }, [ignorarEsc, onClose]);
 
-  const melhores = useMemo(
-    () => Object.fromEntries(Object.keys(CRITERIOS).map((c) => [c, melhorDe(fornecedores, CRITERIOS[c].chave)])),
-    [fornecedores],
-  );
-  const melhor = melhores[criterio]?.valor ?? null;
+  // Ordem pelo último valor do critério; quem não tem valor vai para o fim
+  const { linhas, melhor, maiorDiferenca, segundo } = useMemo(() => {
+    const v = (f) => (valido(f[c.ultimo]) ? Number(f[c.ultimo]) : Infinity);
+    const ordenadas = [...fornecedores].sort((a, b) => v(a) - v(b));
+    const valores = ordenadas.map(v).filter(Number.isFinite);
+    const m = valores.length ? valores[0] : null;
+    return {
+      linhas: ordenadas,
+      melhor: m,
+      segundo: valores.find((x) => x > m) ?? null,
+      maiorDiferenca: valores.length ? (valores[valores.length - 1] / m - 1) * 100 : 0,
+    };
+  }, [fornecedores, c]);
 
-  // Ordena pelo critério; quem não tem valor vai para o fim
-  const linhas = useMemo(
-    () =>
-      [...fornecedores].sort((a, b) => {
-        const va = valido(a[chave]) ? Number(a[chave]) : Infinity;
-        const vb = valido(b[chave]) ? Number(b[chave]) : Infinity;
-        return va - vb;
-      }),
-    [fornecedores, chave],
-  );
-
-  // Faixa acima do cabeçalho agrupando as colunas vizinhas de custo e de lista
-  const grupos = useMemo(() => {
-    const faixas = [];
-    colunas.forEach((col) => {
-      const g = grupoDa(col.chave);
-      const ultima = faixas[faixas.length - 1];
-      if (ultima && ultima.grupo === g) ultima.tamanho += 1;
-      else faixas.push({ grupo: g, tamanho: 1 });
-    });
-    return faixas;
-  }, [colunas]);
-
-  const celula = (f, col, eMelhor) => {
-    if (col.chave === 'fornecedor')
-      return (
-        <span className="inline-flex items-center gap-2 min-w-0 max-w-full">
-          {eMelhor ? (
-            <Trophy size={15} className="text-emerald-400 flex-shrink-0" aria-label="Melhor fornecedor" />
-          ) : (
-            <span className="w-[15px] flex-shrink-0" />
-          )}
-          <span className={`truncate ${eMelhor ? 'text-zinc-50 font-medium' : ''}`}>{f.fornecedor}</span>
-        </span>
-      );
-    if (col.chave === chave && valido(f[chave])) {
-      const acima = melhor ? (Number(f[chave]) / melhor - 1) * 100 : null;
-      return (
-        <span className="inline-flex items-center justify-end gap-2">
-          {!eMelhor && acima > 0.005 && (
-            <span className="rounded px-1.5 py-0.5 text-[11px] font-medium bg-rose-500/10 text-rose-300" title="Acima do melhor">
-              +{formatarPercentual(acima)}
-            </span>
-          )}
-          <span className={eMelhor ? 'text-emerald-300 font-semibold' : 'text-zinc-50 font-medium'}>{formatarMoeda(f[chave])}</span>
-        </span>
-      );
-    }
-    return formatarValor(f[col.chave], col.tipo);
-  };
-
-  const pad = (i) => (i === 0 ? 'pl-5 pr-3' : 'px-3');
+  const lider = linhas[0];
+  const resumo =
+    melhor === null
+      ? `Nenhum fornecedor com ${c.nome} no período.`
+      : linhas.length === 1 || segundo === null
+        ? `${lider.fornecedor} é o único com ${c.nome} no período.`
+        : `${lider.fornecedor} tem o menor ${c.nome}, ${formatarPercentual((1 - melhor / segundo) * 100)} abaixo do segundo.`;
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[60] flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Comparação de fornecedores"
-        className="bg-[#1c1c20] border border-zinc-700 w-full max-w-5xl rounded-2xl shadow-2xl shadow-black/50 flex flex-col max-h-[calc(90vh/var(--escala,1))]"
+        className={`bg-[#0c0c0e] border border-zinc-800 w-full ${visao === 'lista' ? 'max-w-3xl' : 'max-w-6xl'} rounded-xl shadow-2xl flex flex-col max-h-[calc(88vh/var(--escala,1))] transition-[max-width] duration-200`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho */}
         <div className="px-5 pt-4 pb-3 flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
-            <Users size={18} className="text-blue-400" />
-          </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-zinc-50 text-base font-semibold leading-tight">Comparação de fornecedores</h2>
-            <p className="text-sm text-zinc-400 truncate" title={produto.descricao}>
-              <span className="font-mono text-zinc-300">{produto.codpro}</span>
+            <h2 className="text-sm font-medium text-zinc-100">Fornecedores</h2>
+            <p className="text-xs text-zinc-500 truncate" title={produto.descricao}>
+              <span className="font-mono text-zinc-400">{produto.codpro}</span>
               {produto.descricao && <> · {produto.descricao}</>}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-md p-1.5"
+            className="text-zinc-500 hover:text-zinc-100 rounded-md p-1 -m-1"
             aria-label="Fechar"
             title="Fechar (Esc)"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Escolha do critério: os dois cartões já mostram o melhor de cada um */}
-        <div className="px-5 pb-4 flex flex-wrap gap-3">
-          {Object.keys(CRITERIOS).map((id) => (
-            <CartaoCriterio key={id} id={id} ativo={criterio === id} melhor={melhores[id]} onEscolher={setCriterio} />
-          ))}
+        {/* Controles */}
+        <div className="px-5 pb-3 flex flex-wrap items-center gap-2">
+          <Segmentado
+            rotulo="Comparar por"
+            valor={criterio}
+            onMudar={setCriterio}
+            opcoes={Object.entries(CRITERIOS).map(([id, x]) => ({ id, rotulo: x.rotulo }))}
+          />
+          <Segmentado
+            rotulo="Período"
+            valor={meses}
+            onMudar={onMudarMeses}
+            opcoes={MESES.map((m) => ({ id: m, rotulo: `${m} meses` }))}
+          />
         </div>
 
-        <div className="px-5 py-2.5 border-y border-zinc-700/70 bg-zinc-800/30 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="text-sm text-zinc-400 flex-1 min-w-[260px]">
-            Ordenado pelo <span className="text-zinc-200">{CRITERIOS[criterio].explicacao}</span>, do menor para o maior.
-          </p>
-          <div className="flex items-center gap-1" role="group" aria-label="Período">
-            {MESES.map((m) => (
-              <button
-                key={m}
-                onClick={() => onMudarMeses(m)}
-                aria-pressed={meses === m}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                  meses === m ? 'bg-zinc-100 text-zinc-900 border-zinc-100' : 'text-zinc-300 border-zinc-700 hover:bg-zinc-800'
-                }`}
-              >
-                {m} meses
-              </button>
-            ))}
-          </div>
-          <BotaoPersonalizar onClick={onPersonalizar} />
-        </div>
+        <p className="px-5 pb-3 text-xs text-zinc-400">{resumo}</p>
 
-        {/* Tabela */}
-        <div className="overflow-auto custom-scrollbar">
+        {/* Conteúdo */}
+        <div className="overflow-auto custom-scrollbar border-t border-zinc-800">
           {!linhas.length ? (
-            <p className="text-sm text-zinc-400 px-5 py-10 text-center">Nenhuma compra nos últimos {meses} meses.</p>
+            <p className="text-sm text-zinc-500 px-5 py-10 text-center">Nenhuma compra nos últimos {meses} meses.</p>
+          ) : visao === 'lista' ? (
+            <ul className="divide-y divide-zinc-800/70">
+              {linhas.map((f, i) => (
+                <Linha key={f.fornecedor} f={f} c={c} posicao={i + 1} melhor={melhor} maiorDiferenca={maiorDiferenca} />
+              ))}
+            </ul>
           ) : (
-            <table className="w-full text-sm text-zinc-200 border-collapse">
-              <thead className="sticky top-0 bg-[#1c1c20] z-10">
-                {grupos.some((g) => g.grupo) && (
-                  <tr className="text-[11px] text-zinc-400">
-                    {grupos.map((g, i) => (
-                      <th key={i} colSpan={g.tamanho} className="px-3 pt-3 pb-1 text-center font-medium">
-                        {g.grupo && (
-                          <span
-                            className={`block border-b pb-1 ${
-                              g.grupo === criterio ? 'border-blue-500/60 text-blue-300' : 'border-zinc-700'
-                            }`}
-                          >
-                            {CRITERIOS[g.grupo].rotulo}
-                          </span>
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                )}
-                <tr className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                  {colunas.map((col, i) => (
-                    <th
-                      key={col.chave}
-                      className={`${pad(i)} py-2.5 border-b border-zinc-700 ${col.alinhamento === 'right' ? 'text-right' : 'text-left'} ${
-                        col.chave === chave ? 'text-zinc-100' : ''
-                      }`}
-                    >
-                      {col.rotulo}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {linhas.map((f) => {
-                  const eMelhor = linhas.length > 1 && melhor !== null && valido(f[chave]) && Number(f[chave]) === melhor;
-                  return (
-                    <tr
-                      key={f.fornecedor}
-                      className={`border-b border-zinc-800 ${eMelhor ? 'bg-emerald-500/[0.07]' : 'hover:bg-zinc-800/40'}`}
-                    >
-                      {colunas.map((col, i) => (
-                        <td
-                          key={col.chave}
-                          className={`${pad(i)} py-3 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
-                            col.chave === 'fornecedor' ? 'max-w-[320px]' : ''
-                          } ${grupoDa(col.chave) && grupoDa(col.chave) !== criterio ? 'text-zinc-400' : ''}`}
-                          title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
-                        >
-                          {celula(f, col, eMelhor)}
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <TabelaCompleta linhas={linhas} colunas={colunas} chave={c.ultimo} melhor={melhor} />
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-zinc-700/70 flex items-center gap-3 text-xs text-zinc-500">
-          <span className="flex-1">Preços de lista e quantidades por unidade de estoque. Custo como gravado na nota.</span>
-          <button onClick={onClose} className="px-4 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-900 text-sm font-medium">
-            Fechar
+        {/* Rodapé */}
+        <div className="px-5 py-2.5 border-t border-zinc-800 flex items-center gap-2 text-[11px] text-zinc-500">
+          <span className="flex-1 min-w-0 truncate">Último valor de cada fornecedor · lista por unidade de estoque</span>
+          {visao === 'tabela' && <BotaoPersonalizar onClick={onPersonalizar} />}
+          <button
+            onClick={() => setVisao(visao === 'lista' ? 'tabela' : 'lista')}
+            className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs flex items-center gap-1.5 transition-colors"
+          >
+            {visao === 'lista' ? <><Table2 size={14} /> Tabela completa</> : <><List size={14} /> Resumo</>}
           </button>
         </div>
       </div>

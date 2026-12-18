@@ -44,7 +44,7 @@ const MODOS = {
     cor: 'text-violet-400',
     label: 'Código ou descrição do produto',
     placeholder: 'Ex.: 00123 ou parafuso sextavado',
-    dica: 'Histórico de compras do produto e comparação de preços entre fornecedores.',
+    dica: 'Histórico de compras do produto e comparação de preços entre fornecedores. Número com 6 ou mais dígitos é buscado como nota.',
   },
   recentes: {
     rotulo: 'Notas recentes',
@@ -211,12 +211,16 @@ export default function ConferenciaEntradas({ onLogout }) {
       setErro(modo === 'nota' ? 'Informe o número da nota.' : 'Informe o código ou a descrição do produto.');
       return;
     }
-    if (modo === 'nota' && !/^\d+$/.test(valor)) {
+    // Mesma regra da Remarcação: só dígitos e 6 ou mais é número de nota (códigos têm 5 dígitos).
+    // Notas com o mesmo número são escolhidas e abertas pela ordem (numord), a chave da nota.
+    const comoNota = modo === 'nota' || /^\d{6,}$/.test(valor);
+    if (comoNota && !/^\d+$/.test(valor)) {
       setErro('O número da nota deve conter apenas dígitos.');
       return;
     }
+    if (comoNota && modo !== 'nota') setModo('nota');
     executar(async () => {
-      if (modo === 'nota') {
+      if (comoNota) {
         const resp = await entryCheckService.buscarNota(valor, base);
         lembrar('nota', valor);
         if (resp.action === 'select_note') setNotasParaSelecao(resp.notas);

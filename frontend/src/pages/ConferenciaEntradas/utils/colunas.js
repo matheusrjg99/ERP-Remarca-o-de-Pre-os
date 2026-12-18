@@ -149,6 +149,7 @@ export const COLUNAS_FORNECEDORES = [
 export const COLUNAS_RECENTES = [
   { chave: 'data', rotulo: 'Chegada', alinhamento: 'left', tipo: 'data' },
   { chave: 'numnota', rotulo: 'Nota', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'numord', rotulo: 'Ordem', alinhamento: 'left', tipo: 'texto' },
   { chave: 'fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
   { chave: 'valor_total', rotulo: 'Valor', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'itens', rotulo: 'Itens', alinhamento: 'right', tipo: 'inteiro' },

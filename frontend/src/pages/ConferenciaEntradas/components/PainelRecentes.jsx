@@ -17,6 +17,9 @@ function CelulaRecente({ nota: n, coluna }) {
   switch (coluna.chave) {
     case 'numnota':
       return <td className="px-3 py-2 font-mono text-blue-400/90">{n.numnota}</td>;
+    case 'numord':
+      // A chave da nota: separa notas diferentes com o mesmo número
+      return <td className="px-3 py-2 font-mono text-zinc-500">{n.numord}</td>;
     case 'fornecedor':
       return <td className="px-3 py-2 max-w-[320px] truncate" title={n.fornecedor}>{n.fornecedor || '—'}</td>;
     case 'itens_abaixo_markup':

@@ -15,7 +15,10 @@ import ModalSelecaoNota from './components/ModalSelecaoNota';
 import ModalSelecaoProduto from './components/ModalSelecaoProduto';
 import ModalPersonalizar from './components/ModalPersonalizar';
 import { AMBIENTE_REMARCACAO } from './utils/colunas';
-import { normalizar, lerLocal, gravarLocal, servidorVazio, comRecente } from './utils/preferencias';
+import {
+  normalizar, lerLocal, gravarLocal, servidorVazio, comRecente, colunasDe, configDe, OUTRAS_TABELAS,
+} from './utils/preferencias';
+import { TABELAS } from './utils/colunas';
 
 const BASES = [
   { id: 'real', rotulo: 'Real', banco: 'BDDEMO' },
@@ -85,7 +88,8 @@ export default function ConferenciaEntradas({ onLogout }) {
   const [meses, setMeses] = useState(12);
   const [dias, setDias] = useState(7);
   const [recentes, setRecentes] = useState(null);
-  const [modalPersonalizar, setModalPersonalizar] = useState(false);
+  // Tabela aberta no Personalizar (null = fechado)
+  const [modalPersonalizar, setModalPersonalizar] = useState(null);
   const [prefs, setPrefs] = useState(() => normalizar(lerLocal() || {}));
   const timerAviso = useRef(null);
 
@@ -320,12 +324,22 @@ export default function ConferenciaEntradas({ onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissoesCarregando, podeConsultar]);
 
-  const aplicarPreferencias = (visiveis, cores, limiteAumento, rotulos) => {
+  // Colunas de cada tabela, na ordem e com os nomes do usuário
+  const colunas = Object.fromEntries(Object.keys(TABELAS).map((t) => [t, colunasDe(prefs, t)]));
+
+  const aplicarPreferencias = (config, cores, limiteAumento) => {
     atualizarPrefs(
-      { ...prefs, visiveis, cores, limite_aumento_lista: limiteAumento, rotulos },
-      ['visiveis', 'versao_colunas', 'cores', 'limite_aumento_lista', 'rotulos'],
+      {
+        ...prefs,
+        visiveis: config.nota.visiveis,
+        rotulos: config.nota.rotulos,
+        tabelas: Object.fromEntries(OUTRAS_TABELAS.map((t) => [t, config[t]])),
+        cores,
+        limite_aumento_lista: limiteAumento,
+      },
+      ['visiveis', 'versao_colunas', 'rotulos', 'tabelas', 'cores', 'limite_aumento_lista'],
     );
-    setModalPersonalizar(false);
+    setModalPersonalizar(null);
   };
 
   const bancoAtual = BASES.find((b) => b.id === base);
@@ -521,13 +535,12 @@ export default function ConferenciaEntradas({ onLogout }) {
                 <PainelNota
                   key={`${base}-${visao.dados.numord}`}
                   conferencia={visao.dados}
-                  colunasVisiveis={prefs.visiveis}
-                  rotulos={prefs.rotulos}
+                  colunas={colunas.nota}
                   cores={prefs.cores}
                   limiteAumento={prefs.limite_aumento_lista}
                   podeConferir={podeConferir}
                   podeRemarcar={podeRemarcar}
-                  onPersonalizar={() => setModalPersonalizar(true)}
+                  onPersonalizar={() => setModalPersonalizar('nota')}
                   onAbrirProduto={(cod) => abrirProduto(String(cod).trim(), true)}
                   onEnviarRemarcacao={enviarRemarcacao}
                   onAbrirNaRemarcacao={podeRemarcar ? abrirNotaNaRemarcacao : undefined}
@@ -539,7 +552,9 @@ export default function ConferenciaEntradas({ onLogout }) {
               {visao?.tipo === 'produto' && (
                 <PainelProduto
                   historico={visao.dados}
-                  rotulos={prefs.rotulos}
+                  colunasEntradas={colunas.produto}
+                  colunasFornecedores={colunas.fornecedores}
+                  onPersonalizar={setModalPersonalizar}
                   cores={prefs.cores}
                   limite={limite}
                   limiteAumento={prefs.limite_aumento_lista}
@@ -560,6 +575,8 @@ export default function ConferenciaEntradas({ onLogout }) {
               {!visao && modo === 'recentes' && recentes && (
                 <PainelRecentes
                   notas={recentes}
+                  colunas={colunas.recentes}
+                  onPersonalizar={() => setModalPersonalizar('recentes')}
                   dias={dias}
                   carregando={carregando}
                   onMudarDias={(d) => {
@@ -618,12 +635,12 @@ export default function ConferenciaEntradas({ onLogout }) {
       )}
       {modalPersonalizar && (
         <ModalPersonalizar
-          visiveisAtuais={prefs.visiveis}
+          configAtual={Object.fromEntries(Object.keys(TABELAS).map((t) => [t, configDe(prefs, t)]))}
+          tabelaInicial={modalPersonalizar}
           coresAtuais={prefs.cores}
           limiteAtual={prefs.limite_aumento_lista}
-          rotulosAtuais={prefs.rotulos}
           onSalvar={aplicarPreferencias}
-          onClose={() => setModalPersonalizar(false)}
+          onClose={() => setModalPersonalizar(null)}
         />
       )}
     </div>

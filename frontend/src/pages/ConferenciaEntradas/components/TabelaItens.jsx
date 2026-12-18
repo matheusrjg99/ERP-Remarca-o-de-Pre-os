@@ -1,17 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import {
-  MAPA_COLUNAS, comRotulos, formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu,
+  formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu,
 } from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, Variacao } from './ui';
 
-const NUMERICOS = ['moeda', 'num', 'pct', 'pct_diff', 'pct_custo'];
+const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'];
 
 export default function TabelaItens({
-  itens, colunasVisiveis, cores, limiteAumento, onAbrirProduto, selecionados, onAlternar, onAlternarTodos, rotulos,
+  itens, colunas, cores, limiteAumento, onAbrirProduto, selecionados, onAlternar, onAlternarTodos,
 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
-  const colunas = comRotulos(colunasVisiveis.map((c) => MAPA_COLUNAS[c]).filter(Boolean), rotulos);
   const linhas = useMemo(() => ordenar(itens, ordem.chave, ordem.direcao), [itens, ordem]);
   const comSelecao = !!onAlternar;
   const todosMarcados = comSelecao && itens.length > 0 && itens.every((i) => selecionados.has(i.COD));

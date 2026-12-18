@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { CheckCircle2, Circle, Loader2, Undo2 } from 'lucide-react';
 import { formatarValor } from '../utils/colunas';
 
+// Mesmo limite do servidor
+const LIMITE_OBSERVACAO = 200;
+
 const formatarDataHora = (texto) => {
   if (!texto) return '';
   const [data, hora] = String(texto).split(' ');
@@ -60,14 +63,23 @@ export default function BarraConferencia({ status, podeConferir, onMarcar, onDes
             }}
             className="ml-auto flex items-center gap-2 flex-1 min-w-[320px] justify-end"
           >
-            <input
-              autoFocus
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-              maxLength={500}
-              placeholder="Observação (opcional)"
-              className="flex-1 max-w-sm bg-zinc-900 border border-zinc-800 rounded-md px-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/50"
-            />
+            <div className="relative flex-1 max-w-sm">
+              <input
+                autoFocus
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value.slice(0, LIMITE_OBSERVACAO))}
+                maxLength={LIMITE_OBSERVACAO}
+                placeholder="Observação (opcional)"
+                className="w-full bg-zinc-900 border border-zinc-800 rounded-md pl-3 pr-14 py-1.5 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/50"
+              />
+              <span
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] tabular-nums ${
+                  observacao.length >= LIMITE_OBSERVACAO ? 'text-amber-400' : 'text-zinc-600'
+                }`}
+              >
+                {observacao.length}/{LIMITE_OBSERVACAO}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setAbrindo(false)}

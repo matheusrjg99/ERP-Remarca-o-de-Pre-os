@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Settings2, FileText, Tags } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, LIMITE_DIF_MKP, MAPA_COLUNAS, comRotulos, custoSubiu,
+  formatarMoeda, formatarPercentual, formatarValor, LIMITE_DIF_MKP, custoSubiu,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { Kpi } from './ui';
@@ -18,7 +18,7 @@ const filtros = (limiteAumento) => [
 ];
 
 export default function PainelNota({
-  conferencia, colunasVisiveis, rotulos, cores, limiteAumento, podeConferir, podeRemarcar,
+  conferencia, colunas, cores, limiteAumento, podeConferir, podeRemarcar,
   onPersonalizar, onAbrirProduto, onEnviarRemarcacao, onAbrirNaRemarcacao, onMarcar, onDesmarcar, onAviso,
 }) {
   const { resumo, itens, numord, status_conferencia: status } = conferencia;
@@ -60,7 +60,7 @@ export default function PainelNota({
       return novo;
     });
 
-  const colunasExport = comRotulos(colunasVisiveis.map((c) => MAPA_COLUNAS[c]).filter(Boolean), rotulos);
+  const colunasExport = colunas;
   const nomeArquivo = `conferencia_nota_${resumo.nota || numord}`;
   const pdf = () => {
     const ok = exportarPdf({
@@ -214,8 +214,7 @@ export default function PainelNota({
 
         <TabelaItens
           itens={visiveis}
-          colunasVisiveis={colunasVisiveis}
-          rotulos={rotulos}
+          colunas={colunas}
           cores={cores}
           limiteAumento={limiteAumento}
           onAbrirProduto={onAbrirProduto}

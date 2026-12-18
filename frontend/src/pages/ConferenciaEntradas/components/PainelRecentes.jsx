@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Circle, Inbox, RefreshCw } from 'lucide-react';
-import { formatarMoeda, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
+import { CheckCircle2, Circle, Inbox, RefreshCw, Settings2 } from 'lucide-react';
+import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel } from './ui';
 
 const PERIODOS = [3, 7, 15, 30];
@@ -12,18 +12,49 @@ const FILTROS = [
   { id: 'todas', rotulo: 'Todas', teste: () => true },
 ];
 
-const COLUNAS = [
-  { chave: 'data', rotulo: 'Chegada', alinhamento: 'left' },
-  { chave: 'numnota', rotulo: 'Nota', alinhamento: 'left' },
-  { chave: 'fornecedor', rotulo: 'Fornecedor', alinhamento: 'left' },
-  { chave: 'valor_total', rotulo: 'Valor', alinhamento: 'right' },
-  { chave: 'itens', rotulo: 'Itens', alinhamento: 'right' },
-  { chave: 'itens_abaixo_markup', rotulo: 'Abaixo do markup', alinhamento: 'right' },
-  { chave: 'itens_acima_markup', rotulo: 'Acima do markup', alinhamento: 'right' },
-  { chave: 'conferida', rotulo: 'Conferência', alinhamento: 'left' },
-];
+function CelulaRecente({ nota: n, coluna }) {
+  switch (coluna.chave) {
+    case 'numnota':
+      return <td className="px-3 py-2 font-mono text-blue-400/90">{n.numnota}</td>;
+    case 'fornecedor':
+      return <td className="px-3 py-2 max-w-[320px] truncate" title={n.fornecedor}>{n.fornecedor || '—'}</td>;
+    case 'itens_abaixo_markup':
+      return (
+        <td className={`px-3 py-2 text-right tabular-nums ${n.itens_abaixo_markup ? 'text-rose-400 font-medium' : 'text-zinc-600'}`}>
+          {n.itens_abaixo_markup}
+        </td>
+      );
+    case 'itens_acima_markup':
+      return (
+        <td className={`px-3 py-2 text-right tabular-nums ${n.itens_acima_markup ? 'text-emerald-400' : 'text-zinc-600'}`}>
+          {n.itens_acima_markup}
+        </td>
+      );
+    case 'conferida':
+      return (
+        <td className="px-3 py-2 whitespace-nowrap">
+          {n.status_conferencia ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
+              <CheckCircle2 size={13} /> {n.status_conferencia.usuario_nome}
+              <span className="text-zinc-500">{formatarValor(String(n.status_conferencia.data_hora).split(' ')[0], 'data')}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+              <Circle size={13} /> Pendente
+            </span>
+          )}
+        </td>
+      );
+    default:
+      return (
+        <td className={`px-3 py-2 whitespace-nowrap ${alinhar[coluna.alinhamento]} ${coluna.alinhamento === 'right' ? 'tabular-nums' : ''}`}>
+          {formatarValor(n[coluna.chave], coluna.tipo)}
+        </td>
+      );
+  }
+}
 
-export default function PainelRecentes({ notas, dias, onMudarDias, onAtualizar, onAbrirNota, carregando }) {
+export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAtualizar, onAbrirNota, onPersonalizar, carregando }) {
   const [filtro, setFiltro] = useState('pendentes');
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
 
@@ -78,6 +109,13 @@ export default function PainelRecentes({ notas, dias, onMudarDias, onAtualizar, 
           >
             <RefreshCw size={13} className={carregando ? 'animate-spin' : ''} />
           </button>
+          <button
+            onClick={onPersonalizar}
+            className="ml-1 px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs flex items-center gap-1.5 transition-colors"
+            title="Colunas e nomes desta tabela"
+          >
+            <Settings2 size={14} /> Personalizar
+          </button>
         </div>
       </div>
 
@@ -95,7 +133,7 @@ export default function PainelRecentes({ notas, dias, onMudarDias, onAtualizar, 
           <table className="w-full text-[13px] text-zinc-300 border-collapse">
             <thead className="sticky top-0 z-10 bg-zinc-900">
               <tr>
-                {COLUNAS.map((c) => (
+                {colunas.map((c) => (
                   <CabecalhoOrdenavel key={c.chave} coluna={c} ordem={ordem} onOrdenar={(k) => setOrdem((o) => proximaOrdem(o, k))} />
                 ))}
               </tr>
@@ -109,29 +147,9 @@ export default function PainelRecentes({ notas, dias, onMudarDias, onAtualizar, 
                     idx % 2 === 1 ? 'bg-zinc-900/30' : ''
                   }`}
                 >
-                  <td className={`px-3 py-2 ${alinhar.left}`}>{formatarValor(n.data, 'data')}</td>
-                  <td className="px-3 py-2 font-mono text-blue-400/90">{n.numnota}</td>
-                  <td className="px-3 py-2 max-w-[320px] truncate" title={n.fornecedor}>{n.fornecedor || '—'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{n.valor_total === null ? '—' : formatarMoeda(n.valor_total)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{n.itens}</td>
-                  <td className={`px-3 py-2 text-right tabular-nums ${n.itens_abaixo_markup ? 'text-rose-400 font-medium' : 'text-zinc-600'}`}>
-                    {n.itens_abaixo_markup}
-                  </td>
-                  <td className={`px-3 py-2 text-right tabular-nums ${n.itens_acima_markup ? 'text-emerald-400' : 'text-zinc-600'}`}>
-                    {n.itens_acima_markup}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    {n.status_conferencia ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                        <CheckCircle2 size={13} /> {n.status_conferencia.usuario_nome}
-                        <span className="text-zinc-500">{formatarValor(String(n.status_conferencia.data_hora).split(' ')[0], 'data')}</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
-                        <Circle size={13} /> Pendente
-                      </span>
-                    )}
-                  </td>
+                  {colunas.map((c) => (
+                    <CelulaRecente key={c.chave} nota={n} coluna={c} />
+                  ))}
                 </tr>
               ))}
             </tbody>

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Package, Tags, Trophy } from 'lucide-react';
+import { Package, Settings2, Tags, Trophy } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, comVariacaoLista, COLUNAS_ENTRADAS, comRotulos,
+  formatarMoeda, formatarPercentual, formatarValor, comVariacaoLista, faixaVariacao,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { BadgeDisponibilidade, Kpi } from './ui';
@@ -33,7 +33,7 @@ function Seletor({ rotulo, opcoes, valor, onMudar, sufixo }) {
   );
 }
 
-function TabelaFornecedores({ fornecedores, meses }) {
+function TabelaFornecedores({ fornecedores, meses, colunas }) {
   // Melhor preço = menor último preço de lista entre os fornecedores do período
   const melhor = useMemo(() => {
     const precos = fornecedores.map((f) => f.ultimo_lista).filter((p) => p !== null && p !== undefined);
@@ -44,18 +44,39 @@ function TabelaFornecedores({ fornecedores, meses }) {
     return <p className="text-sm text-zinc-500 px-4 py-8 text-center">Nenhuma compra nos últimos {meses} meses.</p>;
   }
 
+  const celula = (f, col, eMelhor, acimaDoMelhor) => {
+    if (col.chave === 'fornecedor')
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          {eMelhor && <Trophy size={13} className="text-emerald-400 flex-shrink-0" aria-label="Melhor último preço" />}
+          <span className={eMelhor ? 'text-zinc-100' : ''}>{f.fornecedor}</span>
+        </span>
+      );
+    if (col.chave === 'ultimo_lista')
+      return (
+        <>
+          <span className={eMelhor ? 'text-emerald-400 font-medium' : 'text-zinc-200'}>{formatarMoeda(f.ultimo_lista)}</span>
+          {!eMelhor && acimaDoMelhor > 0 && (
+            <span className="block text-[10px] text-rose-400/80">+{formatarPercentual(acimaDoMelhor)} vs. melhor</span>
+          )}
+        </>
+      );
+    return formatarValor(f[col.chave], col.tipo);
+  };
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-[13px] text-zinc-300 border-collapse">
         <thead className="bg-zinc-900">
           <tr className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            <th className="px-4 py-2.5 text-left border-b border-zinc-800">Fornecedor</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Compras</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Qtd comprada (estoque)</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Último preço</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Menor</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Médio</th>
-            <th className="px-3 py-2.5 text-left border-b border-zinc-800">Última compra</th>
+            {colunas.map((col, i) => (
+              <th
+                key={col.chave}
+                className={`${i === 0 ? 'px-4' : 'px-3'} py-2.5 border-b border-zinc-800 ${col.alinhamento === 'right' ? 'text-right' : 'text-left'}`}
+              >
+                {col.rotulo}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -64,23 +85,17 @@ function TabelaFornecedores({ fornecedores, meses }) {
             const acimaDoMelhor = melhor && f.ultimo_lista ? (f.ultimo_lista / melhor - 1) * 100 : null;
             return (
               <tr key={f.fornecedor} className={`border-b border-zinc-800/60 ${idx % 2 === 1 ? 'bg-zinc-900/30' : ''}`}>
-                <td className="px-4 py-2 max-w-[340px] truncate" title={f.fornecedor}>
-                  <span className="inline-flex items-center gap-1.5">
-                    {eMelhor && <Trophy size={13} className="text-emerald-400 flex-shrink-0" aria-label="Melhor último preço" />}
-                    <span className={eMelhor ? 'text-zinc-100' : ''}>{f.fornecedor}</span>
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{f.compras}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatarValor(f.quantidade, 'num')}</td>
-                <td className="px-3 py-2 text-right tabular-nums">
-                  <span className={eMelhor ? 'text-emerald-400 font-medium' : 'text-zinc-200'}>{formatarMoeda(f.ultimo_lista)}</span>
-                  {!eMelhor && acimaDoMelhor > 0 && (
-                    <span className="block text-[10px] text-rose-400/80">+{formatarPercentual(acimaDoMelhor)} vs. melhor</span>
-                  )}
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatarMoeda(f.menor_lista)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatarMoeda(f.media_lista)}</td>
-                <td className="px-3 py-2">{formatarValor(f.ultima_compra, 'data')}</td>
+                {colunas.map((col, i) => (
+                  <td
+                    key={col.chave}
+                    className={`${i === 0 ? 'px-4' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
+                      col.chave === 'fornecedor' ? 'max-w-[340px] truncate' : ''
+                    }`}
+                    title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
+                  >
+                    {celula(f, col, eMelhor, acimaDoMelhor)}
+                  </td>
+                ))}
               </tr>
             );
           })}
@@ -90,15 +105,35 @@ function TabelaFornecedores({ fornecedores, meses }) {
   );
 }
 
+function BotaoPersonalizar({ onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs flex items-center gap-1.5 transition-colors"
+      title="Colunas e nomes desta tabela"
+    >
+      <Settings2 size={14} /> Personalizar
+    </button>
+  );
+}
+
 export default function PainelProduto({
-  historico, cores, limite, limiteAumento, podeRemarcar, rotulos,
+  historico, cores, limite, limiteAumento, podeRemarcar, colunasEntradas, colunasFornecedores, onPersonalizar,
   onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso,
 }) {
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
   const entradas = useMemo(() => comVariacaoLista(historico.entradas), [historico.entradas]);
   const dif = Number(resumo.dif_mkp) || 0;
   const nomeArquivo = `historico_produto_${resumo.codpro}`;
-  const colunasEntradas = useMemo(() => comRotulos(COLUNAS_ENTRADAS, rotulos), [rotulos]);
+  // Quantas entradas tiveram variação de preço além do limite do alerta
+  const faixas = useMemo(() => {
+    const contagem = { subiu: 0, caiu: 0 };
+    entradas.forEach((e) => {
+      const f = faixaVariacao(e.VAR_LISTA, limiteAumento);
+      if (f) contagem[f] += 1;
+    });
+    return contagem;
+  }, [entradas, limiteAumento]);
 
   const pdf = () => {
     const ok = exportarPdf({
@@ -170,11 +205,12 @@ export default function PainelProduto({
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
           <h2 className="text-sm font-medium text-zinc-200">Comparação de fornecedores</h2>
           <span className="text-xs text-zinc-500">preços e quantidades por unidade de estoque (lista ÷ conversão)</span>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-3">
             <Seletor rotulo="Últimos" opcoes={MESES} valor={meses} onMudar={onMudarMeses} sufixo="meses" />
+            <BotaoPersonalizar onClick={() => onPersonalizar('fornecedores')} />
           </div>
         </div>
-        <TabelaFornecedores fornecedores={fornecedores} meses={meses} />
+        <TabelaFornecedores fornecedores={fornecedores} meses={meses} colunas={colunasFornecedores} />
       </section>
 
       <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
@@ -183,12 +219,29 @@ export default function PainelProduto({
           <span className="text-xs text-zinc-500">
             {resumo.quantidade_entradas} {resumo.quantidade_entradas === 1 ? 'entrada' : 'entradas'}, da mais recente para a mais antiga
           </span>
+          {(faixas.subiu > 0 || faixas.caiu > 0) && (
+            <span className="flex items-center gap-3 text-[11px] text-zinc-500" title="Variação do preço de lista sobre a entrada anterior">
+              {faixas.subiu > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-500/70" />
+                  {faixas.subiu} com alta acima de {formatarPercentual(limiteAumento)}
+                </span>
+              )}
+              {faixas.caiu > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/70" />
+                  {faixas.caiu} com queda acima de {formatarPercentual(limiteAumento)}
+                </span>
+              )}
+            </span>
+          )}
           <div className="ml-auto flex items-center gap-3">
             <Seletor rotulo="Mostrar" opcoes={LIMITES} valor={limite} onMudar={onMudarLimite} />
             <MenuExportar onCsv={() => exportarCsv(nomeArquivo, colunasEntradas, entradas)} onPdf={pdf} />
+            <BotaoPersonalizar onClick={() => onPersonalizar('produto')} />
           </div>
         </div>
-        <TabelaEntradas entradas={entradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} rotulos={rotulos} />
+        <TabelaEntradas entradas={entradas} colunas={colunasEntradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} />
       </section>
     </div>
   );

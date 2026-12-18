@@ -24,7 +24,7 @@ class ConferenciaRemarcacao(BaseModel):
 
 
 class ConferirRequest(BaseModel):
-    observacao: Optional[str] = Field(None, max_length=500)
+    observacao: Optional[str] = Field(None, max_length=200)
 
 
 # ---------- Por nota ----------
@@ -128,6 +128,12 @@ class BuscaProdutosResponse(BaseModel):
 
 # ---------- Preferências (guardadas em API_USUARIOS.preferencias_json) ----------
 
+class PreferenciasTabela(BaseModel):
+    """Colunas visíveis (na ordem) e nomes personalizados de uma tabela do módulo."""
+    visiveis: Optional[List[str]] = Field(None, max_length=50)
+    rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)
+
+
 class PreferenciasModulo(BaseModel):
     visiveis: Optional[List[str]] = Field(None, max_length=50)
     cores: Optional[Dict[str, str]] = None
@@ -137,3 +143,5 @@ class PreferenciasModulo(BaseModel):
     versao_colunas: Optional[int] = Field(None, ge=1, le=100)
     # Nome que o usuário deu a cada coluna (chave da coluna -> nome exibido)
     rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)
+    # As outras tabelas (a da nota usa visiveis/rotulos acima, por compatibilidade)
+    tabelas: Optional[Dict[Literal["produto", "fornecedores", "recentes"], PreferenciasTabela]] = None

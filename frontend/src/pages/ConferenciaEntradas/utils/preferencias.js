@@ -1,5 +1,5 @@
 import {
-  COLUNAS, COLUNAS_ENTRADAS, COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO, TAMANHO_MAXIMO_ROTULO,
+  COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO, TABELAS, TAMANHO_MAXIMO_ROTULO,
 } from './colunas';
 
 /**
@@ -30,18 +30,45 @@ function aplicarAjustes(visiveis, versao) {
   return lista;
 }
 
-const CHAVES_RENOMEAVEIS = new Set([...COLUNAS, ...COLUNAS_ENTRADAS].map((c) => c.chave));
+const chavesDe = (tabela) => TABELAS[tabela].colunas.map((c) => c.chave);
 
-/** Só nomes de colunas conhecidas, sem espaços sobrando e no tamanho máximo */
-export function normalizarRotulos(bruto) {
+/** Só nomes de colunas da tabela, sem espaços sobrando e no tamanho máximo */
+export function normalizarRotulos(bruto, tabela = 'nota') {
+  const validas = new Set(chavesDe(tabela));
   const rotulos = {};
   if (bruto && typeof bruto === 'object') {
     Object.entries(bruto).forEach(([chave, nome]) => {
       const limpo = typeof nome === 'string' ? nome.trim().slice(0, TAMANHO_MAXIMO_ROTULO) : '';
-      if (CHAVES_RENOMEAVEIS.has(chave) && limpo) rotulos[chave] = limpo;
+      if (validas.has(chave) && limpo) rotulos[chave] = limpo;
     });
   }
   return rotulos;
+}
+
+/** Colunas visíveis conhecidas, sem repetição; vazio vira o padrão (todas) */
+function normalizarVisiveis(bruto, tabela) {
+  const todas = chavesDe(tabela);
+  const lista = Array.isArray(bruto) ? [...new Set(bruto.filter((c) => todas.includes(c)))] : [];
+  return lista.length ? lista : todas;
+}
+
+// Tabelas guardadas em `tabelas`; a da nota fica em visiveis/rotulos (formato antigo)
+export const OUTRAS_TABELAS = ['produto', 'fornecedores', 'recentes'];
+
+/** { visiveis, rotulos } de uma tabela */
+export function configDe(prefs, tabela) {
+  if (tabela === 'nota') return { visiveis: prefs.visiveis, rotulos: prefs.rotulos };
+  return prefs.tabelas[tabela];
+}
+
+/** Colunas visíveis da tabela, na ordem do usuário e com os nomes que ele deu */
+export function colunasDe(prefs, tabela) {
+  const { visiveis, rotulos } = configDe(prefs, tabela);
+  const mapa = Object.fromEntries(TABELAS[tabela].colunas.map((c) => [c.chave, c]));
+  return visiveis
+    .map((k) => mapa[k])
+    .filter(Boolean)
+    .map((c) => (rotulos[c.chave] ? { ...c, rotulo: rotulos[c.chave] } : c));
 }
 
 const chaveStorage = () => {
@@ -67,7 +94,15 @@ export function normalizar(bruto = {}) {
   return {
     visiveis: visiveis.length ? visiveis : [...COLUNAS_PADRAO],
     versao_colunas: VERSAO_COLUNAS,
-    rotulos: normalizarRotulos(bruto.rotulos),
+    rotulos: normalizarRotulos(bruto.rotulos, 'nota'),
+    tabelas: Object.fromEntries(
+      OUTRAS_TABELAS.map((t) => {
+        const salvo = bruto.tabelas?.[t];
+        // Antes, os nomes da nota valiam também no histórico do produto: continuam valendo
+        const rotulosIniciais = salvo ? salvo.rotulos : t === 'produto' ? bruto.rotulos : null;
+        return [t, { visiveis: normalizarVisiveis(salvo?.visiveis, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
+      }),
+    ),
     cores,
     recentes,
     limite_aumento_lista: Number.isFinite(limite) && limite >= 0 ? limite : LIMITE_AUMENTO_LISTA_PADRAO,

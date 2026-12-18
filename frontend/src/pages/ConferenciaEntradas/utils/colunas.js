@@ -57,6 +57,19 @@ export const LIMITE_DIF_MKP = 1;
 // Alerta de aumento de custo: variação do preço de lista sobre a compra anterior (%)
 export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
 
+
+/**
+ * Faixa da variação de preço da entrada sobre a anterior:
+ * 'subiu' acima do limite do alerta, 'caiu' abaixo de -limite, senão nada.
+ */
+export const faixaVariacao = (variacao, limite) => {
+  if (variacao === null || variacao === undefined) return null;
+  const v = Number(variacao);
+  if (v > limite) return 'subiu';
+  if (v < -limite) return 'caiu';
+  return null;
+};
+
 /** Item cujo preço de lista subiu mais que o limite em relação à compra anterior */
 export const custoSubiu = (item, limite) =>
   item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
@@ -90,6 +103,8 @@ export function formatarValor(valor, tipo) {
     }
     case 'num':
       return paraNumero(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    case 'inteiro':
+      return paraNumero(valor).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
     default:
       return String(valor);
   }
@@ -110,7 +125,7 @@ export function corDaLinha(item, cores) {
   return chave ? cores[chave] || '' : '';
 }
 
-// Colunas do histórico de entradas de um produto (fixas)
+// Colunas do histórico de entradas de um produto
 export const COLUNAS_ENTRADAS = [
   { chave: 'DATA_NOTA', rotulo: 'Data', alinhamento: 'left', tipo: 'data' },
   { chave: 'nota', rotulo: 'Nota', alinhamento: 'left', tipo: 'texto' },
@@ -126,6 +141,37 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'CONVER', rotulo: 'Conv.', alinhamento: 'right', tipo: 'num' },
 ];
+
+// Comparação de fornecedores do produto (preços e quantidades por unidade de estoque)
+export const COLUNAS_FORNECEDORES = [
+  { chave: 'fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'compras', rotulo: 'Compras', alinhamento: 'right', tipo: 'inteiro' },
+  { chave: 'quantidade', rotulo: 'Qtd comprada (estoque)', alinhamento: 'right', tipo: 'num' },
+  { chave: 'ultimo_lista', rotulo: 'Último preço', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'menor_lista', rotulo: 'Menor', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'media_lista', rotulo: 'Médio', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ultima_compra', rotulo: 'Última compra', alinhamento: 'left', tipo: 'data' },
+];
+
+// Notas recentes
+export const COLUNAS_RECENTES = [
+  { chave: 'data', rotulo: 'Chegada', alinhamento: 'left', tipo: 'data' },
+  { chave: 'numnota', rotulo: 'Nota', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'valor_total', rotulo: 'Valor', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'itens', rotulo: 'Itens', alinhamento: 'right', tipo: 'inteiro' },
+  { chave: 'itens_abaixo_markup', rotulo: 'Abaixo do markup', alinhamento: 'right', tipo: 'inteiro' },
+  { chave: 'itens_acima_markup', rotulo: 'Acima do markup', alinhamento: 'right', tipo: 'inteiro' },
+  { chave: 'conferida', rotulo: 'Conferência', alinhamento: 'left', tipo: 'texto' },
+];
+
+// Todas as tabelas personalizáveis (colunas visíveis, ordem e nomes, por usuário)
+export const TABELAS = {
+  nota: { titulo: 'Itens da nota', colunas: COLUNAS },
+  produto: { titulo: 'Histórico do produto', colunas: COLUNAS_ENTRADAS },
+  fornecedores: { titulo: 'Fornecedores', colunas: COLUNAS_FORNECEDORES },
+  recentes: { titulo: 'Notas recentes', colunas: COLUNAS_RECENTES },
+};
 
 /**
  * Variação do preço de lista de cada entrada em relação à entrada anterior (lista vem da mais nova

@@ -1,53 +1,67 @@
 import React, { useState } from 'react';
 import { X, ChevronUp, ChevronDown, Columns3, Palette, RotateCcw, BellRing } from 'lucide-react';
 import {
-  COLUNAS_PADRAO, COLUNAS_ENTRADAS, CORES_PADRAO, DISPONIBILIDADES, MAPA_COLUNAS, LIMITE_AUMENTO_LISTA_PADRAO,
-  TAMANHO_MAXIMO_ROTULO,
+  CORES_PADRAO, DISPONIBILIDADES, LIMITE_AUMENTO_LISTA_PADRAO, TABELAS, TAMANHO_MAXIMO_ROTULO,
 } from '../utils/colunas';
 import { normalizarRotulos } from '../utils/preferencias';
 
-// Colunas que só existem no histórico de entradas do produto
-const SO_HISTORICO = COLUNAS_ENTRADAS.filter((c) => !MAPA_COLUNAS[c.chave]);
-
 const SUGESTOES = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#71717a'];
+const IDS_TABELAS = Object.keys(TABELAS);
 
-export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteAtual, rotulosAtuais, onSalvar, onClose }) {
+/** Estado editável de uma tabela: ordem completa (visíveis primeiro), visíveis e nomes */
+function estadoInicial(config, tabela) {
+  const todas = TABELAS[tabela].colunas.map((c) => c.chave);
+  return {
+    ordem: [...config.visiveis, ...todas.filter((c) => !config.visiveis.includes(c))],
+    visiveis: new Set(config.visiveis),
+    rotulos: { ...(config.rotulos || {}) },
+  };
+}
+
+/**
+ * @param configAtual { nota|produto|fornecedores|recentes: { visiveis, rotulos } }
+ * @param tabelaInicial tabela aberta ao entrar na aba Colunas
+ * onSalvar(config, cores, limite) — config no mesmo formato de configAtual
+ */
+export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota', coresAtuais, limiteAtual, onSalvar, onClose }) {
   const [aba, setAba] = useState('colunas');
-  // Ordem completa: visíveis primeiro (na ordem do usuário), depois as ocultas
-  const [ordem, setOrdem] = useState(() => [
-    ...visiveisAtuais,
-    ...COLUNAS_PADRAO.filter((c) => !visiveisAtuais.includes(c)),
-  ]);
-  const [visiveis, setVisiveis] = useState(() => new Set(visiveisAtuais));
-  const [rotulos, setRotulos] = useState(() => ({ ...(rotulosAtuais || {}) }));
-  const renomear = (chave, nome) => setRotulos((r) => ({ ...r, [chave]: nome.slice(0, TAMANHO_MAXIMO_ROTULO) }));
+  const [tabela, setTabela] = useState(tabelaInicial);
+  const [config, setConfig] = useState(() =>
+    Object.fromEntries(IDS_TABELAS.map((t) => [t, estadoInicial(configAtual[t], t)])),
+  );
+  const atual = config[tabela];
+  const definicao = Object.fromEntries(TABELAS[tabela].colunas.map((c) => [c.chave, c]));
+  const mudarAtual = (fn) => setConfig((c) => ({ ...c, [tabela]: fn(c[tabela]) }));
+
+  const renomear = (chave, nome) =>
+    mudarAtual((t) => ({ ...t, rotulos: { ...t.rotulos, [chave]: nome.slice(0, TAMANHO_MAXIMO_ROTULO) } }));
   const [cores, setCores] = useState(() => ({ ...CORES_PADRAO, ...coresAtuais }));
   const [limite, setLimite] = useState(String(limiteAtual ?? LIMITE_AUMENTO_LISTA_PADRAO).replace('.', ','));
   const limiteNumero = Number(String(limite).replace(',', '.'));
   const limiteValido = limite !== '' && Number.isFinite(limiteNumero) && limiteNumero >= 0 && limiteNumero <= 1000;
 
-  const alternar = (chave) => {
-    setVisiveis((prev) => {
-      const novo = new Set(prev);
-      if (novo.has(chave)) novo.delete(chave);
-      else novo.add(chave);
-      return novo;
+  const alternar = (chave) =>
+    mudarAtual((t) => {
+      const visiveis = new Set(t.visiveis);
+      if (visiveis.has(chave)) visiveis.delete(chave);
+      else visiveis.add(chave);
+      return { ...t, visiveis };
     });
-  };
 
-  const mover = (idx, delta) => {
-    const destino = idx + delta;
-    if (destino < 0 || destino >= ordem.length) return;
-    const nova = [...ordem];
-    [nova[idx], nova[destino]] = [nova[destino], nova[idx]];
-    setOrdem(nova);
-  };
+  const mover = (idx, delta) =>
+    mudarAtual((t) => {
+      const destino = idx + delta;
+      if (destino < 0 || destino >= t.ordem.length) return t;
+      const ordem = [...t.ordem];
+      [ordem[idx], ordem[destino]] = [ordem[destino], ordem[idx]];
+      return { ...t, ordem };
+    });
 
   const restaurar = () => {
     if (aba === 'colunas') {
-      setOrdem([...COLUNAS_PADRAO]);
-      setVisiveis(new Set(COLUNAS_PADRAO));
-      setRotulos({});
+      // Só a tabela que está aberta
+      const todas = TABELAS[tabela].colunas.map((c) => c.chave);
+      mudarAtual(() => ({ ordem: [...todas], visiveis: new Set(todas), rotulos: {} }));
     } else if (aba === 'cores') {
       setCores({ ...CORES_PADRAO });
     } else {
@@ -56,12 +70,18 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
   };
 
   const salvar = () => {
-    const resultado = ordem.filter((c) => visiveis.has(c));
     if (!limiteValido) {
       setAba('alertas');
       return;
     }
-    onSalvar(resultado.length ? resultado : [...COLUNAS_PADRAO], cores, limiteNumero, normalizarRotulos(rotulos));
+    const resultado = Object.fromEntries(
+      IDS_TABELAS.map((t) => {
+        const { ordem, visiveis, rotulos } = config[t];
+        const lista = ordem.filter((c) => visiveis.has(c));
+        return [t, { visiveis: lista.length ? lista : [...ordem], rotulos: normalizarRotulos(rotulos, t) }];
+      }),
+    );
+    onSalvar(resultado, cores, limiteNumero);
   };
 
   const abaBtn = (id, Icone, rotulo) => (
@@ -99,69 +119,71 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
         <div className="p-5 overflow-y-auto custom-scrollbar flex-1">
           {aba === 'colunas' ? (
             <>
-            <p className="text-xs text-zinc-500 mb-3">
-              Marque as colunas que quer ver, mude a ordem com as setas e, se quiser, dê outro nome a cada uma.
-              Em branco, fica o nome padrão.
-            </p>
-            <ul className="space-y-1">
-              {ordem.map((chave, idx) => (
-                <li
-                  key={chave}
-                  className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"
-                >
-                  <input
-                    type="checkbox"
-                    checked={visiveis.has(chave)}
-                    onChange={() => alternar(chave)}
-                    className="accent-blue-600 w-4 h-4 cursor-pointer"
-                    id={`col-${chave}`}
-                  />
-                  <input
-                    value={rotulos[chave] ?? ''}
-                    onChange={(e) => renomear(chave, e.target.value)}
-                    placeholder={MAPA_COLUNAS[chave].rotulo}
-                    aria-label={`Nome da coluna ${MAPA_COLUNAS[chave].rotulo}`}
-                    title={`Nome padrão: ${MAPA_COLUNAS[chave].rotulo}`}
-                    className={`flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm outline-none placeholder:text-inherit ${
-                      visiveis.has(chave) ? 'text-zinc-200' : 'text-zinc-500'
+              <div className="flex flex-wrap gap-1 mb-3">
+                {IDS_TABELAS.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTabela(t)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                      tabela === t
+                        ? 'bg-blue-500/15 border-blue-500/40 text-blue-200'
+                        : 'border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700'
                     }`}
-                  />
-                  <button
-                    onClick={() => mover(idx, -1)}
-                    disabled={idx === 0}
-                    className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
-                    title="Mover para cima"
                   >
-                    <ChevronUp size={16} />
+                    {TABELAS[t].titulo}
                   </button>
-                  <button
-                    onClick={() => mover(idx, 1)}
-                    disabled={idx === ordem.length - 1}
-                    className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
-                    title="Mover para baixo"
-                  >
-                    <ChevronDown size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mt-5 mb-2">
-              Somente no histórico do produto
-            </p>
-            <ul className="space-y-1">
-              {SO_HISTORICO.map((c) => (
-                <li key={c.chave} className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50">
-                  <input
-                    value={rotulos[c.chave] ?? ''}
-                    onChange={(e) => renomear(c.chave, e.target.value)}
-                    placeholder={c.rotulo}
-                    aria-label={`Nome da coluna ${c.rotulo}`}
-                    title={`Nome padrão: ${c.rotulo}`}
-                    className="flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm text-zinc-200 outline-none placeholder:text-inherit"
-                  />
-                </li>
-              ))}
-            </ul>
+                ))}
+              </div>
+              <p className="text-xs text-zinc-500 mb-3">
+                Marque as colunas que quer ver, mude a ordem com as setas e, se quiser, dê outro nome a cada uma.
+                Em branco, fica o nome padrão.
+              </p>
+              <ul className="space-y-1">
+                {atual.ordem.map((chave, idx) => {
+                  const padrao = definicao[chave].rotulo;
+                  const visivel = atual.visiveis.has(chave);
+                  return (
+                    <li
+                      key={chave}
+                      className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={visivel}
+                        onChange={() => alternar(chave)}
+                        className="accent-blue-600 w-4 h-4 cursor-pointer"
+                        aria-label={`Mostrar a coluna ${padrao}`}
+                      />
+                      <input
+                        value={atual.rotulos[chave] ?? ''}
+                        onChange={(e) => renomear(chave, e.target.value)}
+                        placeholder={padrao}
+                        aria-label={`Nome da coluna ${padrao}`}
+                        title={`Nome padrão: ${padrao}`}
+                        className={`flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm outline-none placeholder:text-inherit ${
+                          visivel ? 'text-zinc-200' : 'text-zinc-500'
+                        }`}
+                      />
+                      <button
+                        onClick={() => mover(idx, -1)}
+                        disabled={idx === 0}
+                        className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
+                        title="Mover para cima"
+                      >
+                        <ChevronUp size={16} />
+                      </button>
+                      <button
+                        onClick={() => mover(idx, 1)}
+                        disabled={idx === atual.ordem.length - 1}
+                        className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
+                        title="Mover para baixo"
+                      >
+                        <ChevronDown size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </>
           ) : aba === 'alertas' ? (
             <div className="space-y-3">
@@ -234,7 +256,7 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteA
             onClick={restaurar}
             className="flex items-center gap-2 text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
           >
-            <RotateCcw size={14} /> Restaurar padrão
+            <RotateCcw size={14} /> {aba === 'colunas' ? 'Restaurar esta tabela' : 'Restaurar padrão'}
           </button>
           <div className="flex gap-2">
             <button

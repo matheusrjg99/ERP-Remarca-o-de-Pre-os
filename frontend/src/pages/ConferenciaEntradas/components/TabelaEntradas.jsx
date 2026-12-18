@@ -1,14 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { faixaVariacao, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
+import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel, Variacao } from './ui';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo'];
-
-const ESTILO_FAIXA = {
-  subiu: { backgroundColor: 'rgba(244, 63, 94, 0.07)', boxShadow: 'inset 3px 0 0 rgb(244, 63, 94)' },
-  caiu: { backgroundColor: 'rgba(16, 185, 129, 0.06)', boxShadow: 'inset 3px 0 0 rgb(16, 185, 129)' },
-};
 
 export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteAumento = 0 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
@@ -31,26 +26,18 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
         </thead>
         <tbody>
           {linhas.map((e, idx) => {
-            const faixa = faixaVariacao(e.VAR_LISTA, limiteAumento);
             return (
               <tr
                 key={`${e.numord}-${idx}`}
                 onDoubleClick={() => onAbrirNota(e.numord)}
-                title={
-                  faixa === 'subiu'
-                    ? 'Preço subiu além do limite do alerta · duplo clique: conferir esta nota'
-                    : faixa === 'caiu'
-                      ? 'Preço caiu além do limite do alerta · duplo clique: conferir esta nota'
-                      : 'Duplo clique: conferir esta nota'
-                }
-                style={faixa ? ESTILO_FAIXA[faixa] : undefined}
+                title="Duplo clique: conferir esta nota"
                 className={`cursor-pointer select-none border-b border-zinc-800/60 hover:bg-blue-500/[0.07] transition-colors ${
-                  !faixa && idx % 2 === 1 ? 'bg-zinc-900/30' : ''
+                  idx % 2 === 1 ? 'bg-zinc-900/30' : ''
                 }`}
               >
                 {colunas.map((col) => {
                   let conteudo;
-                  if (col.tipo === 'pct_custo') conteudo = <Variacao valor={e.VAR_LISTA} limite={limiteAumento} subirEhRuim />;
+                  if (col.tipo === 'pct_custo') conteudo = <Variacao valor={e[col.chave]} limite={limiteAumento} subirEhRuim />;
                   else if (col.chave === 'nota')
                     conteudo = (
                       <button

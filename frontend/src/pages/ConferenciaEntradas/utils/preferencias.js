@@ -100,7 +100,11 @@ export function normalizar(bruto = {}) {
         const salvo = bruto.tabelas?.[t];
         // Antes, os nomes da nota valiam também no histórico do produto: continuam valendo
         const rotulosIniciais = salvo ? salvo.rotulos : t === 'produto' ? bruto.rotulos : null;
-        return [t, { visiveis: normalizarVisiveis(salvo?.visiveis, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
+        // Histórico do produto: "Var. lista" foi trocada por "Var. custo" na mesma posição
+        const visiveisSalvas = t === 'produto' && Array.isArray(salvo?.visiveis)
+          ? salvo.visiveis.map((c) => (c === 'VAR_LISTA' ? 'VAR_CUSTO' : c))
+          : salvo?.visiveis;
+        return [t, { visiveis: normalizarVisiveis(visiveisSalvas, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
       }),
     ),
     cores,

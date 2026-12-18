@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Package, Settings2, Tags, Trophy } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, comVariacaoLista, faixaVariacao,
+  formatarMoeda, formatarPercentual, formatarValor, comVariacoes,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { BadgeDisponibilidade, Kpi } from './ui';
@@ -122,18 +122,9 @@ export default function PainelProduto({
   onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso,
 }) {
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
-  const entradas = useMemo(() => comVariacaoLista(historico.entradas), [historico.entradas]);
+  const entradas = useMemo(() => comVariacoes(historico.entradas), [historico.entradas]);
   const dif = Number(resumo.dif_mkp) || 0;
   const nomeArquivo = `historico_produto_${resumo.codpro}`;
-  // Quantas entradas tiveram variação de preço além do limite do alerta
-  const faixas = useMemo(() => {
-    const contagem = { subiu: 0, caiu: 0 };
-    entradas.forEach((e) => {
-      const f = faixaVariacao(e.VAR_LISTA, limiteAumento);
-      if (f) contagem[f] += 1;
-    });
-    return contagem;
-  }, [entradas, limiteAumento]);
 
   const pdf = () => {
     const ok = exportarPdf({
@@ -219,22 +210,6 @@ export default function PainelProduto({
           <span className="text-xs text-zinc-500">
             {resumo.quantidade_entradas} {resumo.quantidade_entradas === 1 ? 'entrada' : 'entradas'}, da mais recente para a mais antiga
           </span>
-          {(faixas.subiu > 0 || faixas.caiu > 0) && (
-            <span className="flex items-center gap-3 text-[11px] text-zinc-500" title="Variação do preço de lista sobre a entrada anterior">
-              {faixas.subiu > 0 && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-500/70" />
-                  {faixas.subiu} com alta acima de {formatarPercentual(limiteAumento)}
-                </span>
-              )}
-              {faixas.caiu > 0 && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/70" />
-                  {faixas.caiu} com queda acima de {formatarPercentual(limiteAumento)}
-                </span>
-              )}
-            </span>
-          )}
           <div className="ml-auto flex items-center gap-3">
             <Seletor rotulo="Mostrar" opcoes={LIMITES} valor={limite} onMudar={onMudarLimite} />
             <MenuExportar onCsv={() => exportarCsv(nomeArquivo, colunasEntradas, entradas)} onPdf={pdf} />

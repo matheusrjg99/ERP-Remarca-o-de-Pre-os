@@ -58,18 +58,6 @@ export const LIMITE_DIF_MKP = 1;
 export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
 
 
-/**
- * Faixa da variação de preço da entrada sobre a anterior:
- * 'subiu' acima do limite do alerta, 'caiu' abaixo de -limite, senão nada.
- */
-export const faixaVariacao = (variacao, limite) => {
-  if (variacao === null || variacao === undefined) return null;
-  const v = Number(variacao);
-  if (v > limite) return 'subiu';
-  if (v < -limite) return 'caiu';
-  return null;
-};
-
 /** Item cujo preço de lista subiu mais que o limite em relação à compra anterior */
 export const custoSubiu = (item, limite) =>
   item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
@@ -135,7 +123,8 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_custo' },
+  // Variação do custo na nota sobre a entrada anterior
+  { chave: 'VAR_CUSTO', rotulo: 'Var. custo', alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
@@ -174,17 +163,27 @@ export const TABELAS = {
 };
 
 /**
- * Variação do preço de lista de cada entrada em relação à entrada anterior (lista vem da mais nova
- * para a mais antiga). Compara por unidade de estoque (lista ÷ conversão): R$ 70 com conversão 10
- * e R$ 7 com conversão 1 são o mesmo preço.
+ * Variações de cada entrada sobre a entrada anterior (a lista vem da mais nova para a mais antiga):
+ * - VAR_LISTA: preço de lista por unidade de estoque (lista ÷ conversão), para R$ 70 com conversão 10
+ *   e R$ 7 com conversão 1 contarem como o mesmo preço
+ * - VAR_CUSTO: custo gravado na nota (ITNFENTCAD.custven)
  */
-export function comVariacaoLista(entradas) {
+const variacao = (atual, anterior) => {
+  const a = Number(atual);
+  const b = Number(anterior);
+  return Number.isFinite(a) && b ? (a / b - 1) * 100 : null;
+};
+
+export function comVariacoes(entradas) {
   return entradas.map((e, i) => {
     const anterior = entradas[i + 1];
-    const atual = Number(e.RS_LISTA_UN);
-    const ant = Number(anterior?.RS_LISTA_UN);
-    const VAR_LISTA = anterior && ant ? (atual / ant - 1) * 100 : null;
-    return { ...e, VAR_LISTA };
+    return {
+      ...e,
+      VAR_LISTA: anterior ? variacao(e.RS_LISTA_UN, anterior.RS_LISTA_UN) : null,
+      VAR_CUSTO: anterior && e.RS_CUSTO_NOTA !== null && e.RS_CUSTO_NOTA !== undefined
+        ? variacao(e.RS_CUSTO_NOTA, anterior.RS_CUSTO_NOTA)
+        : null,
+    };
   });
 }
 

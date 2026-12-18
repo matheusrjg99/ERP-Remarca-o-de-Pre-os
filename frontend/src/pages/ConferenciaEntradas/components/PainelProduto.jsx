@@ -51,7 +51,7 @@ function TabelaFornecedores({ fornecedores, meses }) {
           <tr className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
             <th className="px-4 py-2.5 text-left border-b border-zinc-800">Fornecedor</th>
             <th className="px-3 py-2.5 text-right border-b border-zinc-800">Compras</th>
-            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Qtd comprada</th>
+            <th className="px-3 py-2.5 text-right border-b border-zinc-800">Qtd comprada (estoque)</th>
             <th className="px-3 py-2.5 text-right border-b border-zinc-800">Último preço</th>
             <th className="px-3 py-2.5 text-right border-b border-zinc-800">Menor</th>
             <th className="px-3 py-2.5 text-right border-b border-zinc-800">Médio</th>
@@ -168,7 +168,7 @@ export default function PainelProduto({
       <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
           <h2 className="text-sm font-medium text-zinc-200">Comparação de fornecedores</h2>
-          <span className="text-xs text-zinc-500">preços na unidade de compra de cada nota</span>
+          <span className="text-xs text-zinc-500">preços e quantidades por unidade de estoque (lista ÷ conversão)</span>
           <div className="ml-auto">
             <Seletor rotulo="Últimos" opcoes={MESES} valor={meses} onMudar={onMudarMeses} sufixo="meses" />
           </div>

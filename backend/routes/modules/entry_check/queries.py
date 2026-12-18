@@ -1,11 +1,19 @@
 """
 Queries SQL do módulo Conferência de Entradas.
 
+Preço de lista: a.preco vem na unidade de compra da nota e a.faconv diz quantas
+unidades de estoque ela contém (ex.: caixa com 10 -> faconv 10). Toda comparação
+de preço entre notas usa o preço por unidade de estoque (preco / faconv), senão
+R$ 70 (faconv 10) e R$ 7 (faconv 1) pareceriam preços diferentes.
+
 A lista de colunas é a do Confere_NFE (consulta de itens da nota). A mesma
 base serve às duas consultas: por nota (filtra numord) e por produto (filtra
 codpro, histórico de entradas). Assim os cálculos de ICMS, frete, markup e
 preço sugerido são idênticos nos dois modos.
 """
+
+# Preço de lista por unidade de estoque; faconv nulo ou zero conta como 1
+_LISTA_UN = "({t}.preco / ISNULL(NULLIF({t}.faconv, 0), 1))"
 
 _SELECT_ITENS = """
     SELECT {top}{extra_colunas}
@@ -21,6 +29,7 @@ _SELECT_ITENS = """
         CAST(a.quant AS DECIMAL(18,2)) AS QUAN,
         a.unidade AS UND,
         CAST(a.preco AS DECIMAL(18,2)) AS RS_LISTA,
+        CAST({lista_un} AS DECIMAL(18,4)) AS RS_LISTA_UN,
 
         CAST(
             ISNULL(icms.VALOR, a.valsubstri / NULLIF(a.quant, 0))
@@ -74,12 +83,12 @@ _SELECT_ITENS = """
         ORDER BY PR.criadoem DESC
     ) frete
     {extra_apply}
-"""
+""".replace("{lista_un}", _LISTA_UN.format(t="a"))
 
 # Entrada anterior do mesmo produto (antes desta nota), ignorando devoluções
 _APPLY_ENTRADA_ANTERIOR = """
     OUTER APPLY (
-        SELECT TOP 1 a2.preco AS preco, CONVERT(varchar, nf2.dtcheg, 23) AS data
+        SELECT TOP 1 {lista_un_ant} AS preco, CONVERT(varchar, nf2.dtcheg, 23) AS data
         FROM ITNFENTCAD a2
         INNER JOIN NFENTRACAD nf2 ON a2.numord = nf2.numord
         WHERE a2.codpro = a.codpro
@@ -88,7 +97,7 @@ _APPLY_ENTRADA_ANTERIOR = """
           AND ISNULL(a2.serie, '') NOT LIKE '%dv%'
         ORDER BY nf2.dtcheg DESC, a2.numord DESC
     ) ant
-"""
+""".replace("{lista_un_ant}", _LISTA_UN.format(t="a2"))
 
 # Diferença entre markup real e cadastrado (mesma fórmula das colunas MKP_REAL - MKP)
 _DIF_MKP = """
@@ -115,7 +124,7 @@ QUERIES = {
     "itens_nota": _SELECT_ITENS.format(
         top="",
         extra_colunas="""
-        CAST(ant.preco AS DECIMAL(18,2)) AS RS_LISTA_ANT,
+        CAST(ant.preco AS DECIMAL(18,4)) AS RS_LISTA_ANT,
         ant.data AS DATA_LISTA_ANT,""",
         extra_apply=_APPLY_ENTRADA_ANTERIOR,
     ) + """
@@ -146,13 +155,13 @@ QUERIES = {
         ORDER BY nf.dtcheg DESC, a.numord DESC;
     """,
 
-    # Compras do produto por fornecedor num período (preços na unidade de compra)
+    # Compras do produto por fornecedor num período (preço e quantidade por unidade de estoque)
     "fornecedores_produto": """
         WITH compras AS (
             SELECT
                 ISNULL(f.nome, '(sem fornecedor)') AS fornecedor,
-                a.preco,
-                a.quant,
+                {lista_un} AS preco,
+                a.quant * ISNULL(NULLIF(a.faconv, 0), 1) AS quant,
                 nf.dtcheg,
                 ROW_NUMBER() OVER (
                     PARTITION BY ISNULL(f.nome, '(sem fornecedor)')
@@ -169,14 +178,14 @@ QUERIES = {
             fornecedor,
             COUNT(*) AS compras,
             CAST(SUM(quant) AS DECIMAL(18,2)) AS quantidade,
-            CAST(MIN(preco) AS DECIMAL(18,2)) AS menor_lista,
-            CAST(AVG(preco) AS DECIMAL(18,2)) AS media_lista,
-            CAST(MAX(CASE WHEN ordem = 1 THEN preco END) AS DECIMAL(18,2)) AS ultimo_lista,
+            CAST(MIN(preco) AS DECIMAL(18,4)) AS menor_lista,
+            CAST(AVG(preco) AS DECIMAL(18,4)) AS media_lista,
+            CAST(MAX(CASE WHEN ordem = 1 THEN preco END) AS DECIMAL(18,4)) AS ultimo_lista,
             CONVERT(varchar, MAX(dtcheg), 23) AS ultima_compra
         FROM compras
         GROUP BY fornecedor
         ORDER BY ultimo_lista;
-    """,
+    """.replace("{lista_un}", _LISTA_UN.format(t="a")),
 
     # Notas que chegaram nos últimos N dias, com contagem de itens fora do markup
     "notas_recentes": f"""

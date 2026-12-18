@@ -282,7 +282,7 @@ export default function ConferenciaEntradas({ onLogout }) {
   const aplicarPreferencias = (visiveis, cores, limiteAumento) => {
     atualizarPrefs(
       { ...prefs, visiveis, cores, limite_aumento_lista: limiteAumento },
-      ['visiveis', 'cores', 'limite_aumento_lista'],
+      ['visiveis', 'versao_colunas', 'cores', 'limite_aumento_lista'],
     );
     setModalPersonalizar(false);
   };

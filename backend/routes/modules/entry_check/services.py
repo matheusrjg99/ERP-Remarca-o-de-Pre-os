@@ -233,9 +233,10 @@ class ConferenciaService:
         itens = await _consultar(
             base, QUERIES["itens_nota"], (numord,), usuario, f"/conferencia-entradas/nf/{numord}"
         )
-        # Variação do preço de lista desta nota sobre a compra anterior do mesmo produto
+        # Variação do preço de lista desta nota sobre a compra anterior do mesmo produto,
+        # comparando por unidade de estoque (lista / fator de conversão)
         for i in itens:
-            i["VAR_LISTA"] = _variacao_pct(i.get("RS_LISTA"), i.get("RS_LISTA_ANT"))
+            i["VAR_LISTA"] = _variacao_pct(i.get("RS_LISTA_UN"), i.get("RS_LISTA_ANT"))
         primeiro = itens[0] if itens else {}
         resumo = {
             "nota": str(primeiro["nota"]) if primeiro.get("nota") is not None else None,
@@ -286,8 +287,9 @@ class ConferenciaService:
 
         # Dados de cadastro (custo, venda, markup) são do produto: iguais em todas as linhas
         atual = entradas[0]
-        lista_ultima = _opt(atual.get("RS_LISTA"))
-        lista_anterior = _opt(entradas[1].get("RS_LISTA")) if len(entradas) > 1 else None
+        # Por unidade de estoque, para não confundir caixa com unidade
+        lista_ultima = _opt(atual.get("RS_LISTA_UN"))
+        lista_anterior = _opt(entradas[1].get("RS_LISTA_UN")) if len(entradas) > 1 else None
         variacao = _variacao_pct(lista_ultima, lista_anterior)
         meses = max(1, min(int(meses), MESES_FORNECEDORES_MAXIMO))
         fornecedores = await _consultar(

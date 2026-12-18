@@ -126,3 +126,5 @@ class PreferenciasModulo(BaseModel):
     cores: Optional[Dict[str, str]] = None
     recentes: Optional[Dict[str, List[str]]] = None
     limite_aumento_lista: Optional[float] = Field(None, ge=0, le=1000)
+    # Versão da lista de colunas que o usuário salvou (colunas novas entram visíveis uma única vez)
+    versao_colunas: Optional[int] = Field(None, ge=1, le=100)

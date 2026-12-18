@@ -9,7 +9,9 @@ export const COLUNAS = [
   { chave: 'ENT', rotulo: 'Entrada', largura: 95, alinhamento: 'center', tipo: 'data' },
   { chave: 'REM', rotulo: 'Remarc.', largura: 95, alinhamento: 'center', tipo: 'data' },
   { chave: 'RS_LISTA', rotulo: 'Lista', largura: 100, alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'RS_LISTA_ANT', rotulo: 'Lista ant.', largura: 100, alinhamento: 'right', tipo: 'moeda' },
+  // Lista ÷ fator de conversão: preço por unidade de estoque, comparável entre notas
+  { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
@@ -49,7 +51,10 @@ export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
 export const custoSubiu = (item, limite) =>
   item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
 
-const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+// Até 4 casas: preço por unidade de estoque costuma ter frações de centavo
+const moeda = new Intl.NumberFormat('pt-BR', {
+  style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4,
+});
 
 const paraNumero = (valor) => {
   const n = Number(valor);
@@ -103,6 +108,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'QUAN', rotulo: 'Qtd', alinhamento: 'right', tipo: 'num' },
   { chave: 'UND', rotulo: 'Un.', alinhamento: 'center', tipo: 'texto' },
   { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
@@ -110,12 +116,16 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'CONVER', rotulo: 'Conv.', alinhamento: 'right', tipo: 'num' },
 ];
 
-/** Variação do preço de lista de cada entrada em relação à entrada anterior (lista vem da mais nova para a mais antiga) */
+/**
+ * Variação do preço de lista de cada entrada em relação à entrada anterior (lista vem da mais nova
+ * para a mais antiga). Compara por unidade de estoque (lista ÷ conversão): R$ 70 com conversão 10
+ * e R$ 7 com conversão 1 são o mesmo preço.
+ */
 export function comVariacaoLista(entradas) {
   return entradas.map((e, i) => {
     const anterior = entradas[i + 1];
-    const atual = Number(e.RS_LISTA);
-    const ant = Number(anterior?.RS_LISTA);
+    const atual = Number(e.RS_LISTA_UN);
+    const ant = Number(anterior?.RS_LISTA_UN);
     const VAR_LISTA = anterior && ant ? (atual / ant - 1) * 100 : null;
     return { ...e, VAR_LISTA };
   });

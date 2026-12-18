@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, Inbox, RefreshCw, Settings2 } from 'lucide-react';
 import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel } from './ui';
+import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const PERIODOS = [3, 7, 15, 30];
 
@@ -69,7 +70,7 @@ export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAt
   }, [notas, filtro, ordem]);
 
   return (
-    <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
+    <section className="flex-1 min-h-[180px] flex flex-col bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
         <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-md">
           {FILTROS.map((f) => (
@@ -129,7 +130,7 @@ export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAt
           </p>
         </div>
       ) : (
-        <div className="overflow-auto max-h-[calc(100vh/var(--escala,1)-330px)] custom-scrollbar">
+        <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
           <table className="w-full text-[13px] text-zinc-300 border-collapse">
             <thead className="sticky top-0 z-10 bg-zinc-900">
               <tr>

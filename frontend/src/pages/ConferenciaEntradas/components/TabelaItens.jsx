@@ -4,6 +4,7 @@ import {
   formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu,
 } from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, Variacao } from './ui';
+import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'];
 
@@ -50,7 +51,7 @@ export default function TabelaItens({
   };
 
   return (
-    <div className="overflow-auto max-h-[calc(100vh/var(--escala,1)-420px)] min-h-[240px] custom-scrollbar">
+    <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
       <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%' }}>
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>

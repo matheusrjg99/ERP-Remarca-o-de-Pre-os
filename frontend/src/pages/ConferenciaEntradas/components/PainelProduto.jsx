@@ -6,6 +6,7 @@ import {
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { BadgeDisponibilidade, BotaoPersonalizar, Kpi, Seletor } from './ui';
 import TabelaEntradas from './TabelaEntradas';
+import Recolhivel from './Recolhivel';
 import MenuExportar from './MenuExportar';
 import ModalFornecedores from './ModalFornecedores';
 
@@ -38,8 +39,9 @@ export default function PainelProduto({
   };
 
   return (
-    <div className="space-y-4">
-      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl p-5">
+    <div className="flex-1 min-h-0 flex flex-col">
+      <Recolhivel>
+      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl p-5 mb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4">
           <div className="w-9 h-9 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
             <Package size={18} className="text-violet-400" />
@@ -93,8 +95,9 @@ export default function PainelProduto({
           />
         </div>
       </section>
+      </Recolhivel>
 
-      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
+      <section className="flex-1 min-h-[180px] flex flex-col bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
           <h2 className="text-sm font-medium text-zinc-200">Histórico de entradas</h2>
           <span className="text-xs text-zinc-500">

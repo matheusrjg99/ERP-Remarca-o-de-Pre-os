@@ -6,6 +6,7 @@ import {
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { Kpi } from './ui';
 import TabelaItens from './TabelaItens';
+import Recolhivel from './Recolhivel';
 import MenuExportar from './MenuExportar';
 import BarraConferencia from './BarraConferencia';
 
@@ -89,9 +90,10 @@ export default function PainelNota({
   const codigosSelecionados = itens.filter((i) => selecionados.has(i.COD)).map((i) => String(i.COD).trim());
 
   return (
-    <div className="space-y-4">
-      {/* CABEÇALHO + INDICADORES */}
-      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl p-5 space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col">
+      {/* CABEÇALHO + INDICADORES (some ao rolar a tabela) */}
+      <Recolhivel>
+      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl p-5 space-y-4 mb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
             <FileText size={18} className="text-blue-400" />
@@ -154,9 +156,10 @@ export default function PainelNota({
           onDesmarcar={() => onDesmarcar(numord)}
         />
       </section>
+      </Recolhivel>
 
       {/* ITENS */}
-      <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
+      <section className="flex-1 min-h-[180px] flex flex-col bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-zinc-800">
           <div className="flex flex-wrap bg-zinc-900 border border-zinc-800 p-0.5 rounded-md">
             {FILTROS.map((f) => (

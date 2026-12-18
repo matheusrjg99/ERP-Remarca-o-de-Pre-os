@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel, Variacao } from './ui';
+import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo'];
 
@@ -10,7 +11,7 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
   const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
 
   return (
-    <div className="overflow-auto max-h-[calc(100vh/var(--escala,1)-460px)] min-h-[240px] custom-scrollbar">
+    <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
       <table className="w-full text-[13px] text-zinc-300 border-collapse">
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>

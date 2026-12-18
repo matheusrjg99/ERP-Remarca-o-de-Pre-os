@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2,
+  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2, ChevronDown,
 } from 'lucide-react';
 import { entryCheckService } from '@/services';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -16,6 +16,8 @@ import PainelRecentes from './components/PainelRecentes';
 import ModalSelecaoNota from './components/ModalSelecaoNota';
 import ModalSelecaoProduto from './components/ModalSelecaoProduto';
 import ModalPersonalizar from './components/ModalPersonalizar';
+import Recolhivel from './components/Recolhivel';
+import { RecolherContext, ATRIBUTO_ROLAGEM } from './utils/recolher';
 import { AMBIENTE_REMARCACAO } from './utils/colunas';
 import {
   normalizar, lerLocal, gravarLocal, servidorVazio, comRecente, colunasDe, configDe, OUTRAS_TABELAS,
@@ -92,6 +94,8 @@ export default function ConferenciaEntradas({ onLogout }) {
   const [recentes, setRecentes] = useState(null);
   // Tabela aberta no Personalizar (null = fechado)
   const [modalPersonalizar, setModalPersonalizar] = useState(null);
+  // Busca e resumo recolhidos para a tabela ganhar espaço
+  const [recolhido, setRecolhido] = useState(false);
   const [prefs, setPrefs] = useState(() => normalizar(lerLocal() || {}));
   // Tamanho da letra: o módulo inteiro é ampliado (zoom), para quem enxerga mal
   const [fonte, mudarFonte] = useTamanhoFonte();
@@ -346,6 +350,37 @@ export default function ConferenciaEntradas({ onLogout }) {
     setModalPersonalizar(null);
   };
 
+  // ---------- Tabela em foco: recolher busca e resumo ao rolar ----------
+
+  const temTabela = Boolean(visao || (modo === 'recentes' && recentes));
+  const tituloRecolhido =
+    visao?.tipo === 'nota'
+      ? `Nota ${visao.dados.resumo?.nota ?? ''} · ${visao.dados.resumo?.fornecedor ?? ''}`
+      : visao?.tipo === 'produto'
+        ? `${visao.dados.resumo?.codpro ?? ''} · ${visao.dados.resumo?.descricao ?? ''}`
+        : 'Notas recentes';
+
+  // Nova consulta ou outro modo: tudo visível de novo
+  useEffect(() => {
+    setRecolhido(false);
+  }, [visao, modo]);
+
+  // Roda para baixo recolhe; para cima, com a tabela no topo (ou fora dela), mostra de novo
+  const aoGirarRoda = (e) => {
+    if (!temTabela || modalPersonalizar || e.deltaY === 0 || e.target.closest?.('[role=dialog]')) return;
+    if (e.deltaY > 0) {
+      if (!recolhido) setRecolhido(true);
+      return;
+    }
+    const rolagem = e.target.closest?.(`[${ATRIBUTO_ROLAGEM}]`);
+    if (recolhido && (!rolagem || rolagem.scrollTop <= 0)) setRecolhido(false);
+  };
+
+  // Barra de rolagem arrastada ou teclado: recolhe quando a tabela desce
+  const aoRolar = (e) => {
+    if (temTabela && !recolhido && e.target.hasAttribute?.(ATRIBUTO_ROLAGEM) && e.target.scrollTop > 24) setRecolhido(true);
+  };
+
   const bancoAtual = BASES.find((b) => b.id === base);
   const cfgModo = MODOS[modo];
   const listaRecentes = modo !== 'recentes' ? prefs.recentes[modo] : [];
@@ -353,11 +388,13 @@ export default function ConferenciaEntradas({ onLogout }) {
 
   return (
     <div
-      className="bg-[#09090b] min-h-[calc(100vh/var(--escala,1))] text-zinc-300 font-sans selection:bg-blue-500/30 pb-10"
+      className="bg-[#09090b] h-[calc(100vh/var(--escala,1))] flex flex-col text-zinc-300 font-sans selection:bg-blue-500/30"
       style={estiloEscala(fonte)}
     >
-      {/* NAVBAR UNIFICADA */}
-      <nav className="bg-[#09090b]/95 backdrop-blur border-b border-zinc-800/80 px-6 py-3 flex items-center justify-between sticky top-0 z-20">
+      <RecolherContext.Provider value={recolhido && temTabela}>
+      {/* NAVBAR UNIFICADA (some com a busca ao rolar a tabela) */}
+      <Recolhivel className="flex-shrink-0 relative z-20">
+      <nav className="bg-[#09090b]/95 backdrop-blur border-b border-zinc-800/80 px-6 py-3 flex items-center justify-between ">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/selector')}
@@ -391,6 +428,8 @@ export default function ConferenciaEntradas({ onLogout }) {
           <UserAvatar usuarioLogado={usuarioLogado} onLogout={onLogout} showName={false} />
         </div>
       </nav>
+      </Recolhivel>
+      </RecolherContext.Provider>
 
       {/* AVISO FLUTUANTE */}
       {aviso && (
@@ -410,7 +449,11 @@ export default function ConferenciaEntradas({ onLogout }) {
         </div>
       )}
 
-      <main className="max-w-[1800px] mx-auto px-6 py-6 animate-in fade-in duration-300">
+      <main
+        className="flex-1 min-h-0 w-full max-w-[1800px] mx-auto px-6 pt-5 pb-4 flex flex-col overflow-y-auto custom-scrollbar animate-in fade-in duration-300"
+        onWheel={aoGirarRoda}
+        onScrollCapture={aoRolar}
+      >
         {permissoesCarregando ? (
           <div className="flex items-center justify-center py-20">
             <div className="text-zinc-500 text-xs font-black uppercase tracking-widest animate-pulse">Carregando...</div>
@@ -422,7 +465,9 @@ export default function ConferenciaEntradas({ onLogout }) {
             <p className="text-zinc-600 text-xs mt-1">Solicite ao administrador a permissão "{PERMISSAO}".</p>
           </div>
         ) : (
-          <>
+          <RecolherContext.Provider value={recolhido}>
+            {/* Busca, avisos e "voltar": somem ao rolar a tabela */}
+            <Recolhivel className="flex-shrink-0">
             {/* BUSCA */}
             <section className="bg-[#0c0c0e] border border-zinc-800 rounded-xl p-5 mb-5">
               <div className="flex flex-wrap items-end gap-3">
@@ -537,8 +582,26 @@ export default function ConferenciaEntradas({ onLogout }) {
                 {destinoVoltar === 'nota' ? 'a nota' : destinoVoltar === 'produto' ? 'o produto' : 'as notas recentes'}
               </button>
             )}
+            </Recolhivel>
 
-            <div className={carregando && (visao || recentes) ? 'opacity-50 pointer-events-none transition-opacity' : 'transition-opacity'}>
+            {recolhido && temTabela && (
+              <button
+                onClick={() => setRecolhido(false)}
+                className="flex-shrink-0 mb-3 w-full flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-1.5 text-xs text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 transition-colors"
+                title="Mostrar a busca e o resumo (ou role a tabela até o topo e continue rolando para cima)"
+              >
+                <span className="truncate text-zinc-300">{tituloRecolhido}</span>
+                <span className="ml-auto inline-flex items-center gap-1 flex-shrink-0">
+                  <ChevronDown size={14} /> Mostrar busca e resumo
+                </span>
+              </button>
+            )}
+
+            <div
+              className={`flex flex-col ${temTabela ? 'flex-1 min-h-0' : ''} ${
+                carregando && (visao || recentes) ? 'opacity-50 pointer-events-none transition-opacity' : 'transition-opacity'
+              }`}
+            >
               {visao?.tipo === 'nota' && (
                 <PainelNota
                   key={`${base}-${visao.dados.numord}`}
@@ -627,7 +690,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                 <Loader2 size={16} className="animate-spin" /> Consultando...
               </div>
             )}
-          </>
+          </RecolherContext.Provider>
         )}
       </main>
 

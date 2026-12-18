@@ -1,0 +1,86 @@
+// Definição mestre das colunas (portada do Confere_NFE)
+// [chave, rótulo, largura(px), alinhamento, tipo]
+export const COLUNAS = [
+  { chave: 'COD', rotulo: 'Cód.', largura: 80, alinhamento: 'left', tipo: 'texto' },
+  { chave: 'DESCRICAO', rotulo: 'Descrição', largura: 300, alinhamento: 'left', tipo: 'texto' },
+  { chave: 'disponibilidade', rotulo: 'Disponibilidade', largura: 160, alinhamento: 'left', tipo: 'status' },
+  { chave: 'UND', rotulo: 'Un.', largura: 50, alinhamento: 'center', tipo: 'texto' },
+  { chave: 'QUAN', rotulo: 'Qtd', largura: 70, alinhamento: 'right', tipo: 'num' },
+  { chave: 'ENT', rotulo: 'Entrada', largura: 95, alinhamento: 'center', tipo: 'data' },
+  { chave: 'REM', rotulo: 'Remarc.', largura: 95, alinhamento: 'center', tipo: 'data' },
+  { chave: 'RS_LISTA', rotulo: 'Lista', largura: 100, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_VEN_REAL', rotulo: 'Venda', largura: 105, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'MKP', rotulo: 'MKP', largura: 85, alinhamento: 'right', tipo: 'pct' },
+  { chave: 'MKP_REAL', rotulo: 'MKP Real', largura: 95, alinhamento: 'right', tipo: 'pct' },
+  { chave: 'DIF_MKP', rotulo: 'Dif. MKP', largura: 100, alinhamento: 'right', tipo: 'pct_diff' },
+  { chave: 'RS_VENDA_SUG', rotulo: 'Sugerido', largura: 110, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'CONVER', rotulo: 'Conv.', largura: 70, alinhamento: 'right', tipo: 'num' },
+];
+
+export const MAPA_COLUNAS = Object.fromEntries(COLUNAS.map((c) => [c.chave, c]));
+export const COLUNAS_PADRAO = COLUNAS.map((c) => c.chave);
+
+// Disponibilidades conhecidas (chave normalizada -> rótulo exibido)
+export const DISPONIBILIDADES = [
+  { chave: 'fora de linha', rotulo: 'Fora de Linha' },
+  { chave: 'de linha', rotulo: 'De Linha' },
+  { chave: 'encomenda', rotulo: 'Encomenda' },
+  { chave: 'não disponível para venda', rotulo: 'Não Disponível para Venda' },
+  { chave: 'fora do mix', rotulo: 'Fora do Mix' },
+  { chave: 'ponta de estoque', rotulo: 'Ponta de Estoque' },
+];
+
+// Sem cor configurada -> zebra normal
+export const CORES_PADRAO = Object.fromEntries(DISPONIBILIDADES.map((d) => [d.chave, '']));
+
+// Diferença de markup acima de ±1 ponto percentual é sinalizada
+export const LIMITE_DIF_MKP = 1;
+
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const paraNumero = (valor) => {
+  const n = Number(valor);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const formatarMoeda = (valor) => moeda.format(paraNumero(valor));
+export const formatarPercentual = (valor) =>
+  `${paraNumero(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+
+export function formatarValor(valor, tipo) {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  switch (tipo) {
+    case 'moeda':
+      return formatarMoeda(valor);
+    case 'pct':
+    case 'pct_diff':
+      return formatarPercentual(valor);
+    case 'data': {
+      const partes = String(valor).split('-');
+      return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(valor);
+    }
+    case 'num':
+      return paraNumero(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    default:
+      return String(valor);
+  }
+}
+
+/**
+ * A ÚNICA regra de cor da linha é a disponibilidade configurada pelo usuário.
+ * Retorna a cor (hex) ou '' para zebra normal.
+ */
+export function corDaLinha(item, cores) {
+  const disp = String(item?.disponibilidade || '').toLowerCase().trim();
+  if (!disp) return '';
+  // Usa a disponibilidade mais específica contida no texto:
+  // evita que "de linha" capture "fora de linha"
+  const chave = Object.keys(cores)
+    .filter((k) => disp.includes(k))
+    .sort((a, b) => b.length - a.length)[0];
+  return chave ? cores[chave] || '' : '';
+}

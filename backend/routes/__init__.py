@@ -38,6 +38,7 @@ from .modules.collaborators.routes import router as collaborators_router
 from .modules.nonconformities.routes import router as nonconformities_router
 from .modules.disputes.routes import router as disputes_router
 from .modules.commissions.routes import router as commissions_router
+from .modules.invoice_check.routes import router as invoice_check_router
 
 # ==========================================
 # Router Consolidado
@@ -66,5 +67,6 @@ router.include_router(collaborators_router)
 router.include_router(nonconformities_router)
 router.include_router(disputes_router)
 router.include_router(commissions_router)
+router.include_router(invoice_check_router)
 
 __all__ = ["router"]

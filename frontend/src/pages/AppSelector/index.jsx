@@ -54,6 +54,17 @@ export default function AppSelector({ onSelectRemarcacao, onLogout }) {
       acao: () => navigate('/nao-conformidades'),
       borderColorHover: "group-hover:border-amber-500/50",
       glowColor: "bg-amber-500"
+    },
+    {
+      id: 'conferencianf',
+      nome: 'Conferência de NF',
+      modulo: 'conferencia_nf',
+      icone: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-violet-500 drop-shadow-[0_0_12px_rgba(139,92,246,0.7)]"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>
+      ),
+      acao: () => navigate('/conferencia-nf'),
+      borderColorHover: "group-hover:border-violet-500/50",
+      glowColor: "bg-violet-500"
     }
   ];
 

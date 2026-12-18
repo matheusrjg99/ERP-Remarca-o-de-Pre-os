@@ -61,8 +61,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   const [preferencias, setPreferencias] = useState({});
-  // Tamanho da letra do usuário (o mesmo da Conferência de Entradas)
-  const [fonte, mudarFonte] = useTamanhoFonte();
+  // Tamanho da letra do usuário neste módulo
+  const [fonte, mudarFonte] = useTamanhoFonte('remarcacao');
   const estiloHeader = useMemo(() => preferencias['__header__'] || {}, [preferencias]);
   
   const [modalConfigOpen, setModalConfigOpen] = useState(false);

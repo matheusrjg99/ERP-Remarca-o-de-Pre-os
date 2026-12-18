@@ -47,10 +47,10 @@ async def salvar_preferencias(dados: PreferenciasUpdate, current_user: dict = De
 @router.put("/tamanho-fonte")
 async def salvar_tamanho_fonte(dados: TamanhoFonteUpdate, current_user: dict = Depends(get_current_user)):
     """
-    Grava o tamanho da letra do usuário logado, sem mexer nas outras preferências.
+    Grava o tamanho da letra do usuário logado em um módulo, sem mexer nas outras preferências.
     Rota aberta (sem exigência de permissão específica).
     """
     service = SettingsService(usuario_logado=current_user.get('usuario_id'))
-    if not await service.salvar_tamanho_fonte(dados.tamanho_fonte):
+    if not await service.salvar_tamanho_fonte(dados.modulo, dados.tamanho_fonte):
         raise HTTPException(status_code=500, detail="Erro ao salvar o tamanho da letra.")
-    return {"tamanho_fonte": dados.tamanho_fonte}
+    return {"modulo": dados.modulo, "tamanho_fonte": dados.tamanho_fonte}

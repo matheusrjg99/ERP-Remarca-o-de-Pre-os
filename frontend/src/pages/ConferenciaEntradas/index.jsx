@@ -98,7 +98,7 @@ export default function ConferenciaEntradas({ onLogout }) {
   const [recolhido, setRecolhido] = useState(false);
   const [prefs, setPrefs] = useState(() => normalizar(lerLocal() || {}));
   // Tamanho da letra: o módulo inteiro é ampliado (zoom), para quem enxerga mal
-  const [fonte, mudarFonte] = useTamanhoFonte();
+  const [fonte, mudarFonte] = useTamanhoFonte('conferencia_entradas');
   const timerAviso = useRef(null);
 
   const podeConsultar = can(PERMISSAO);

@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 # Entradas). O PUT geral manda o JSON inteiro como a tela o carregou: estas chaves vêm sempre
 # do banco, para uma tela aberta antes não apagar o que foi salvo depois em outra.
 CHAVES_PROPRIAS = ("tamanho_fonte", "conferencia_entradas")
+MODULOS_FONTE = ("remarcacao", "conferencia_entradas")
 
 
 class SettingsService:
@@ -84,11 +85,16 @@ class SettingsService:
             return {}
         return dados if isinstance(dados, dict) else {}
 
-    async def salvar_tamanho_fonte(self, tamanho: int) -> bool:
-        """Grava só o tamanho da letra, preservando as demais preferências."""
+    async def salvar_tamanho_fonte(self, modulo: str, tamanho: int) -> bool:
+        """Grava só o tamanho da letra do módulo ({modulo: %}), preservando as demais preferências."""
         try:
             dados = await self._ler_preferencias_brutas()
-            dados["tamanho_fonte"] = tamanho
+            atual = dados.get("tamanho_fonte")
+            if not isinstance(atual, dict):
+                # Formato anterior: um número só, que valia para todos os módulos
+                atual = {m: atual for m in MODULOS_FONTE} if isinstance(atual, int) else {}
+            atual[modulo] = tamanho
+            dados["tamanho_fonte"] = atual
             sucesso = await executar_query(
                 banco="Bddemo",
                 query="UPDATE API_USUARIOS SET preferencias_json = ? WHERE login = ?",

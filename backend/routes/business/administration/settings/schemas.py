@@ -23,7 +23,8 @@ class PreferenciasUpdate(BaseModel):
 
 
 class TamanhoFonteUpdate(BaseModel):
-    """Tamanho da letra do usuário, em % do normal (o mesmo em todos os módulos)."""
+    """Tamanho da letra do usuário em um módulo, em % do normal (cada módulo tem o seu)."""
+    modulo: Literal["remarcacao", "conferencia_entradas"]
     tamanho_fonte: Literal[90, 100, 115, 130, 150]
 
 

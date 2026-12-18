@@ -29,7 +29,7 @@ export default function BarraConferencia({ status, podeConferir, onMarcar, onDes
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-2.5">
         <CheckCircle2 size={16} className="text-emerald-400" />
-        <p className="text-xs text-zinc-300">
+        <p className="text-xs text-zinc-300 min-w-0 flex-1 [overflow-wrap:anywhere] line-clamp-2" title={status.observacao || undefined}>
           Conferida por <span className="text-zinc-100 font-medium">{status.usuario_nome || '—'}</span> em{' '}
           {formatarDataHora(status.data_hora)}
           {status.observacao && <span className="text-zinc-500"> · “{status.observacao}”</span>}

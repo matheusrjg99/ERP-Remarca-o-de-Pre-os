@@ -69,7 +69,12 @@ export default function ConferenciaNotaInfo({ dados, onAbrirNaConferencia }) {
                     <dt className="text-zinc-500">Data e hora</dt>
                     <dd className="text-zinc-100">{formatarDataHora(c.data_hora)}</dd>
                     <dt className="text-zinc-500">Observação</dt>
-                    <dd className={c.observacao ? 'text-zinc-100 whitespace-pre-wrap break-words' : 'text-zinc-500'}>
+                    {/* min-w-0 + quebra em qualquer ponto: texto sem espaços não estoura o pop-up */}
+                    <dd
+                      className={`min-w-0 ${c.observacao
+                        ? 'text-zinc-100 whitespace-pre-wrap [overflow-wrap:anywhere] max-h-48 overflow-y-auto custom-scrollbar pr-1'
+                        : 'text-zinc-500'}`}
+                    >
                       {c.observacao || 'Sem observação'}
                     </dd>
                   </dl>

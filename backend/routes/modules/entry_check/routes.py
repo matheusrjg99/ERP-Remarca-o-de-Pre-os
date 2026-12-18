@@ -2,13 +2,13 @@
 Rotas do módulo Conferência de Entradas
 Apenas endpoints e permissões; regra de negócio em services.py
 """
-from typing import List
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
 from auth.seguranca import requer_permissao
 from .schemas import (
-    Base, BuscaNotasResponse, BuscaProdutosResponse, ConferenciaNota, ConferirRequest,
+    Base, BuscaNotasResponse, ConferenciaRemarcacao, BuscaProdutosResponse, ConferenciaNota, ConferirRequest,
     HistoricoProduto, NotaRecente, PreferenciasModulo, StatusConferencia,
 )
 from .services import (
@@ -84,6 +84,19 @@ async def desmarcar_conferida(
 ):
     """Desfaz a marcação de conferida."""
     await ConferenciaService.desmarcar_conferida(numord, base, current_user)
+
+
+@router.get("/remarcacao/conferencia", response_model=Optional[ConferenciaRemarcacao])
+async def conferencia_para_remarcacao(
+    ambiente: Literal["producao", "demo", "treina"] = Query(...),
+    numero: Optional[str] = Query(None, max_length=20),
+    numord: Optional[int] = Query(None),
+    current_user: dict = Depends(requer_permissao("precificacao:consultar", PERMISSAO)),
+):
+    """Quem conferiu a nota consultada na Remarcação (por número da nota ou numord)."""
+    return await ConferenciaService.conferencia_para_remarcacao(
+        ambiente, _usuario(current_user), numero=numero, numord=numord,
+    )
 
 
 # ---------- Por produto ----------

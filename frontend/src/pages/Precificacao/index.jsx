@@ -6,7 +6,7 @@ import ToggleSwitch from './components/ToggleSwitch';
 import ResizableHeader from './components/ResizableHeader';
 import ProductRow from './components/ProductRow';
 import UserAvatar from '../../components/UserAvatar';
-import { ArrowLeftRight, UserCog, Scale,Loader2 } from 'lucide-react';
+import { ArrowLeftRight, UserCog, Scale,Loader2, CircleCheck, Circle } from 'lucide-react';
 import { usePermissions } from '../../hooks/usePermissions';
 import { error as logError } from '@/utils/logger';
 
@@ -21,6 +21,39 @@ const ModalPesquisa = lazy(() => import('../../components/ModalPesquisa'));
 const ModalSelecaoNota = lazy(() => import('./components/ModalSelecaoNota'));
 const ModalUsuarios = lazy(() => import('../../components/ModalUsuarios'));
 const ModalLogs = lazy(() => import('../../components/ModalLogs'));
+
+const formatarDataHora = (valor) => {
+  const [data, hora = ''] = String(valor || '').split(' ');
+  const [a, m, d] = data.split('-');
+  return d ? `${d}/${m}/${a}${hora ? ` às ${hora.slice(0, 5)}` : ''}` : String(valor || '');
+};
+
+/** Linha discreta acima da tabela: quem conferiu a nota no módulo Conferência de Entradas */
+function SeloConferencia({ dados }) {
+  const nota = dados.numnota ? `NF ${dados.numnota}` : 'Nota';
+  const c = dados.conferencia;
+  return (
+    <div className="-mt-4 mb-2 flex justify-end">
+      {c ? (
+        <p
+          className="flex items-center gap-1.5 text-[11px] text-zinc-500 max-w-full"
+          title={c.observacao ? `Observação: ${c.observacao}` : undefined}
+        >
+          <CircleCheck size={12} className="text-emerald-500/80 flex-shrink-0" />
+          <span className="whitespace-nowrap">
+            {nota} conferida por <span className="text-zinc-300">{c.usuario_nome || '—'}</span> em {formatarDataHora(c.data_hora)}
+          </span>
+          {c.observacao && <span className="truncate italic text-zinc-400">· “{c.observacao}”</span>}
+        </p>
+      ) : (
+        <p className="flex items-center gap-1.5 text-[11px] text-zinc-600">
+          <Circle size={12} className="flex-shrink-0" />
+          {nota} ainda não conferida
+        </p>
+      )}
+    </div>
+  );
+}
 
 export default function Precificacao({ onLogout, onVoltarMenu }) {
   const usuarioLogadoId = localStorage.getItem('usuario') || "Sistema"; 
@@ -64,6 +97,9 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   
   const [modalNotaOpen, setModalNotaOpen] = useState(false);
   const [notasDisponiveis, setNotasDisponiveis] = useState([]);
+  // Quem conferiu a nota carregada (módulo Conferência de Entradas); null = não é consulta de nota
+  const [conferenciaNota, setConferenciaNota] = useState(null);
+  const consultaConferencia = useRef(0);
 
   // ESTADOS DE ADMINISTRAÇÃO
   const [modalUserOpen, setModalUserOpen] = useState(false);
@@ -120,7 +156,27 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Busca discreta do status de conferência; qualquer falha só deixa o selo de fora
+  const carregarConferenciaNota = async (isNumOrd, termo) => {
+    const id = ++consultaConferencia.current;
+    const ehNota = isNumOrd || (/^\d{6,}$/.test(String(termo)));
+    if (!ehNota) return;
+    try {
+      const params = { ambiente, ...(isNumOrd ? { numord: termo } : { numero: termo }) };
+      const res = await api.get('/conferencia-entradas/remarcacao/conferencia', { params });
+      if (id === consultaConferencia.current) setConferenciaNota(res.data || null);
+    } catch (err) {
+      logError('Status de conferência da nota indisponível.', err);
+    }
+  };
+
+  const limparConferenciaNota = () => {
+    consultaConferencia.current += 1;
+    setConferenciaNota(null);
+  };
+
   const buscar = async (isNumOrd = false, overrideRegistro = null) => {
+    limparConferenciaNota();
     try {
       const termoBusca = overrideRegistro || registro;
       if (!termoBusca) return;
@@ -138,6 +194,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       setProdutos(dados.map(adaptarProdutoDeEntrada));
       setSelecionados([]);
       setSortConfig({ key: null, direction: 'asc' }); 
+      carregarConferenciaNota(isNumOrd, termoBusca);
     } catch { 
       alert("Erro na busca ou registro não encontrado."); 
     }
@@ -157,6 +214,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     envioProcessado.current = true;
     const ambienteEnvio = ['producao', 'demo', 'treina'].includes(envio.ambiente) ? envio.ambiente : ambiente;
     setAmbiente(ambienteEnvio);
+    consultaConferencia.current += 1;
+    setConferenciaNota(null);
     // Limpa o state para um F5 não recarregar o envio
     navigate(location.pathname, { replace: true, state: null });
 
@@ -189,6 +248,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
   };
 
   const handleProdutosSelecionadosDoModal = useCallback(async (codigos) => {
+    consultaConferencia.current += 1;
+    setConferenciaNota(null);
     setLoadingAcao(true);
     try {
       const res = await api.post(`/precificacao/produtos-lote?ambiente=${ambiente}`, { 
@@ -210,6 +271,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
   const buscarDivergenciasMarkup = async () => {
     if (loading) return;
+    limparConferenciaNota();
     
     setLoading(true);
     try {
@@ -553,7 +615,7 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 py-1 px-3 rounded-md shadow-sm">
             <span className="text-xs text-zinc-500 font-medium uppercase tracking-wider">BD:</span>
             <span className={`w-1.5 h-1.5 rounded-full ${ambiente === 'producao' ? 'bg-emerald-500' : ambiente === 'demo' ? 'bg-amber-500' : 'bg-blue-500'}`}></span>
-            <select className="bg-transparent text-sm font-medium text-zinc-300 outline-none cursor-pointer pr-4" value={ambiente} onChange={e => setAmbiente(e.target.value)}>
+            <select className="bg-transparent text-sm font-medium text-zinc-300 outline-none cursor-pointer pr-4" value={ambiente} onChange={e => { setAmbiente(e.target.value); limparConferenciaNota(); }}>
               <option value="producao" className="bg-zinc-900">ENTER</option>
               <option value="demo" className="bg-zinc-900">DEMO</option>
               <option value="treina" className="bg-zinc-900">TREINA</option>
@@ -716,6 +778,10 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           </div>
           
         </div>
+
+        {conferenciaNota && (
+          <SeloConferencia dados={conferenciaNota} />
+        )}
 
         <div className="bg-[#18181b] border border-zinc-800/80 rounded-lg shadow-sm overflow-hidden">
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-230px)] relative custom-scrollbar">

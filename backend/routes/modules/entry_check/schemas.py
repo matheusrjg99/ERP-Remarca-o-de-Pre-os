@@ -16,6 +16,13 @@ class StatusConferencia(BaseModel):
     observacao: Optional[str] = None
 
 
+class ConferenciaRemarcacao(BaseModel):
+    """Status de conferência de uma nota consultada na Remarcação."""
+    numord: int
+    numnota: Optional[Union[int, str]] = None
+    conferencia: Optional[StatusConferencia] = None
+
+
 class ConferirRequest(BaseModel):
     observacao: Optional[str] = Field(None, max_length=500)
 

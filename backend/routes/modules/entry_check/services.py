@@ -28,6 +28,9 @@ LIMITE_DIF_MKP = 1.0
 # Banco da aplicação (tabelas do Sophon: usuários, conferências)
 BANCO_APP = "Bddemo"
 
+# Ambiente da Remarcação -> base da conferência (treina não tem conferências)
+BASE_DO_AMBIENTE = {"demo": "real", "producao": "fiscal"}
+
 # Chave do módulo dentro de API_USUARIOS.preferencias_json
 CHAVE_PREFERENCIAS = "conferencia_entradas"
 
@@ -164,6 +167,37 @@ class ConferenciaService:
             QUERIES_APP["remover_conferencia"], (base, numord), nome,
             "/conferencia-entradas/desfazer-conferencia", is_select=False,
         )
+
+    @staticmethod
+    async def conferencia_para_remarcacao(
+        ambiente: str, usuario: str, numero: Optional[str] = None, numord: Optional[int] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Quem conferiu a nota que a Remarcação acabou de carregar. Nunca falha a tela de
+        Remarcação: sem base equivalente, nota ambígua ou erro na consulta, devolve None.
+        """
+        base = BASE_DO_AMBIENTE.get(ambiente)
+        if not base:
+            return None
+        numnota = None
+        if numord is None:
+            if not numero or not numero.isdigit():
+                return None
+            try:
+                notas = await ConferenciaService.buscar_notas(numero, base, usuario)
+            except HTTPException as e:
+                logger.warning(f"Nota {numero} não localizada para status de conferência: {e.detail}")
+                return None
+            if len(notas) != 1:
+                return None
+            numord, numnota = int(notas[0]["numord"]), notas[0].get("numnota")
+        try:
+            status = await ConferenciaService.status_conferencias(base, [numord], usuario)
+        except HTTPException as e:
+            # Sem como saber se foi conferida (ex.: tabela ainda não criada): não mostra nada
+            logger.warning(f"Status de conferência indisponível para a Remarcação: {e.detail}")
+            return None
+        return {"numord": numord, "numnota": numnota, "conferencia": status.get(numord)}
 
     # ---------- Notas recentes ----------
 

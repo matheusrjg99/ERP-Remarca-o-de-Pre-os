@@ -16,7 +16,7 @@ import ModalSelecaoProduto from './components/ModalSelecaoProduto';
 import ModalPersonalizar from './components/ModalPersonalizar';
 import { AMBIENTE_REMARCACAO } from './utils/colunas';
 import {
-  normalizar, lerLocal, gravarLocal, servidorVazio, comRecente, colunasDe, configDe, OUTRAS_TABELAS,
+  normalizar, lerLocal, gravarLocal, servidorVazio, comRecente, colunasDe, configDe, OUTRAS_TABELAS, TAMANHOS_FONTE,
 } from './utils/preferencias';
 import { TABELAS } from './utils/colunas';
 
@@ -342,13 +342,24 @@ export default function ConferenciaEntradas({ onLogout }) {
     setModalPersonalizar(null);
   };
 
+  // Tamanho da letra: o módulo inteiro é ampliado (zoom), para quem enxerga mal
+  const fonte = prefs.tamanho_fonte;
+  const mudarFonte = (passo) => {
+    const i = TAMANHOS_FONTE.indexOf(fonte);
+    const nova = passo === 0 ? 100 : TAMANHOS_FONTE[Math.min(Math.max(i + passo, 0), TAMANHOS_FONTE.length - 1)];
+    if (nova !== fonte) atualizarPrefs({ ...prefs, tamanho_fonte: nova }, ['tamanho_fonte']);
+  };
+
   const bancoAtual = BASES.find((b) => b.id === base);
   const cfgModo = MODOS[modo];
   const listaRecentes = modo !== 'recentes' ? prefs.recentes[modo] : [];
   const destinoVoltar = pilha[pilha.length - 1]?.tipo;
 
   return (
-    <div className="bg-[#09090b] min-h-screen text-zinc-300 font-sans selection:bg-blue-500/30 pb-10">
+    <div
+      className="bg-[#09090b] min-h-[calc(100vh/var(--escala,1))] text-zinc-300 font-sans selection:bg-blue-500/30 pb-10"
+      style={{ zoom: fonte / 100, '--escala': fonte / 100 }}
+    >
       {/* NAVBAR UNIFICADA */}
       <nav className="bg-[#09090b]/95 backdrop-blur border-b border-zinc-800/80 px-6 py-3 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-4">
@@ -364,6 +375,33 @@ export default function ConferenciaEntradas({ onLogout }) {
         </div>
 
         <div className="flex items-center gap-4">
+          <div className="flex items-center bg-zinc-900 border border-zinc-800 p-1 rounded-md shadow-sm" role="group" aria-label="Tamanho da letra">
+            <button
+              onClick={() => mudarFonte(-1)}
+              disabled={fonte === TAMANHOS_FONTE[0]}
+              className="w-8 py-1 rounded text-xs font-semibold text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-30 disabled:hover:bg-transparent"
+              aria-label="Diminuir a letra"
+              title="Diminuir a letra"
+            >
+              A−
+            </button>
+            <button
+              onClick={() => mudarFonte(0)}
+              className="px-1.5 py-1 rounded text-[11px] tabular-nums text-zinc-500 hover:text-zinc-200 min-w-[44px]"
+              title="Tamanho da letra (clique para voltar ao normal)"
+            >
+              {fonte}%
+            </button>
+            <button
+              onClick={() => mudarFonte(1)}
+              disabled={fonte === TAMANHOS_FONTE[TAMANHOS_FONTE.length - 1]}
+              className="w-8 py-1 rounded text-base font-semibold leading-none text-zinc-300 hover:text-zinc-50 hover:bg-zinc-800 disabled:opacity-30 disabled:hover:bg-transparent"
+              aria-label="Aumentar a letra"
+              title="Aumentar a letra"
+            >
+              A+
+            </button>
+          </div>
           <div className="flex bg-zinc-900 border border-zinc-800 p-1 rounded-md shadow-sm" title="Base de dados consultada">
             {BASES.map((b) => (
               <button

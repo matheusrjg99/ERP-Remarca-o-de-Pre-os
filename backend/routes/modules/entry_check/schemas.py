@@ -148,3 +148,5 @@ class PreferenciasModulo(BaseModel):
     rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)
     # As outras tabelas (a da nota usa visiveis/rotulos acima, por compatibilidade)
     tabelas: Optional[Dict[Literal["produto", "fornecedores", "recentes"], PreferenciasTabela]] = None
+    # Tamanho da letra do módulo, em % do normal
+    tamanho_fonte: Optional[int] = Field(None, ge=90, le=150)

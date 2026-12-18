@@ -20,7 +20,7 @@ export default function ModalSelecaoNota({ notas, onSelect, onClose }) {
             <X size={18} />
           </button>
         </div>
-        <div className="p-4 overflow-y-auto max-h-[60vh] custom-scrollbar">
+        <div className="p-4 overflow-y-auto max-h-[calc(60vh/var(--escala,1))] custom-scrollbar">
           <table className="w-full text-sm text-left text-zinc-300">
             <thead className="text-[10px] text-zinc-500 uppercase tracking-wider bg-zinc-900/50">
               <tr>

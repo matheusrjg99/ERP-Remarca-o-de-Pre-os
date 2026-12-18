@@ -20,7 +20,7 @@ export default function ModalSelecaoProduto({ produtos, cores, onSelect, onClose
             <X size={18} />
           </button>
         </div>
-        <div className="p-2 overflow-y-auto max-h-[65vh] custom-scrollbar">
+        <div className="p-2 overflow-y-auto max-h-[calc(65vh/var(--escala,1))] custom-scrollbar">
           <table className="w-full text-sm text-left text-zinc-300">
             <thead className="text-[10px] text-zinc-500 uppercase tracking-wider sticky top-0 bg-[#18181b]">
               <tr>

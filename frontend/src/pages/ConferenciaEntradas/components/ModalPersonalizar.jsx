@@ -98,7 +98,7 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-[#18181b] border border-zinc-700 w-full max-w-lg rounded-xl shadow-2xl flex flex-col max-h-[85vh]"
+        className="bg-[#18181b] border border-zinc-700 w-full max-w-lg rounded-xl shadow-2xl flex flex-col max-h-[calc(85vh/var(--escala,1))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-xl">

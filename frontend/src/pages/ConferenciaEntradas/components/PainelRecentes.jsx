@@ -129,7 +129,7 @@ export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAt
           </p>
         </div>
       ) : (
-        <div className="overflow-auto max-h-[calc(100vh-330px)] custom-scrollbar">
+        <div className="overflow-auto max-h-[calc(100vh/var(--escala,1)-330px)] custom-scrollbar">
           <table className="w-full text-[13px] text-zinc-300 border-collapse">
             <thead className="sticky top-0 z-10 bg-zinc-900">
               <tr>

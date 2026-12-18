@@ -50,7 +50,7 @@ export default function TabelaItens({
   };
 
   return (
-    <div className="overflow-auto max-h-[calc(100vh-420px)] min-h-[240px] custom-scrollbar">
+    <div className="overflow-auto max-h-[calc(100vh/var(--escala,1)-420px)] min-h-[240px] custom-scrollbar">
       <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%' }}>
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>

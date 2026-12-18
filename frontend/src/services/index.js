@@ -17,4 +17,4 @@ export { collaboratorsService } from './collaboratorsService';
 export { nonConformitiesService } from './nonConformitiesService';
 export { disputesService } from './disputesService';
 export { commissionsService } from './commissionsService';
-export { invoiceCheckService } from './invoiceCheckService';
+export { entryCheckService } from './entryCheckService';

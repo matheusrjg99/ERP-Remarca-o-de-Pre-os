@@ -6,7 +6,7 @@ import Login from './pages/Login';
 import AppSelector from './pages/AppSelector';
 import Precificacao from './pages/Precificacao';
 import NaoConformidades from './pages/NaoConformidades';
-import ConferenciaNF from './pages/ConferenciaNF';
+import ConferenciaEntradas from './pages/ConferenciaEntradas';
 
 export default function App() {
   const navigate = useNavigate();
@@ -76,11 +76,12 @@ export default function App() {
               element={<NaoConformidades />}
             />
 
-            {/* Rota de Conferência de NF */}
+            {/* Rota de Conferência de Entradas (por nota ou por produto) */}
             <Route
-              path="/conferencia-nf"
-              element={<ConferenciaNF onLogout={handleLogout} />}
+              path="/conferencia-entradas"
+              element={<ConferenciaEntradas onLogout={handleLogout} />}
             />
+            <Route path="/conferencia-nf" element={<Navigate to="/conferencia-entradas" replace />} />
           </>
         )}
 

@@ -84,3 +84,54 @@ export function corDaLinha(item, cores) {
     .sort((a, b) => b.length - a.length)[0];
   return chave ? cores[chave] || '' : '';
 }
+
+// Colunas do histórico de entradas de um produto (fixas)
+export const COLUNAS_ENTRADAS = [
+  { chave: 'DATA_NOTA', rotulo: 'Data', alinhamento: 'left', tipo: 'data' },
+  { chave: 'nota', rotulo: 'Nota', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'Fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'QUAN', rotulo: 'Qtd', alinhamento: 'right', tipo: 'num' },
+  { chave: 'UND', rotulo: 'Un.', alinhamento: 'center', tipo: 'texto' },
+  { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_diff' },
+  { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'CONVER', rotulo: 'Conv.', alinhamento: 'right', tipo: 'num' },
+];
+
+/** Variação do preço de lista de cada entrada em relação à entrada anterior (lista vem da mais nova para a mais antiga) */
+export function comVariacaoLista(entradas) {
+  return entradas.map((e, i) => {
+    const anterior = entradas[i + 1];
+    const atual = Number(e.RS_LISTA);
+    const ant = Number(anterior?.RS_LISTA);
+    const VAR_LISTA = anterior && ant ? (atual / ant - 1) * 100 : null;
+    return { ...e, VAR_LISTA };
+  });
+}
+
+/** Ordenação genérica: números como número, datas ISO e texto como texto */
+export function ordenar(lista, chave, direcao) {
+  if (!chave) return lista;
+  const fator = direcao === 'desc' ? -1 : 1;
+  return [...lista].sort((a, b) => {
+    const va = a[chave];
+    const vb = b[chave];
+    if (va === null || va === undefined || va === '') return 1;
+    if (vb === null || vb === undefined || vb === '') return -1;
+    const na = Number(va);
+    const nb = Number(vb);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return (na - nb) * fator;
+    return String(va).localeCompare(String(vb), 'pt-BR') * fator;
+  });
+}
+
+export const alinhar = { left: 'text-left', center: 'text-center', right: 'text-right' };
+
+/** Próximo estado de ordenação ao clicar: asc -> desc -> sem ordenação */
+export function proximaOrdem(atual, chave) {
+  if (atual.chave !== chave) return { chave, direcao: 'asc' };
+  if (atual.direcao === 'asc') return { chave, direcao: 'desc' };
+  return { chave: null, direcao: 'asc' };
+}

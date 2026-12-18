@@ -8,10 +8,10 @@ export default function ModalSelecaoNota({ notas, onSelect, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-[#18181b] border border-zinc-700 w-full max-w-3xl rounded-lg shadow-2xl flex flex-col"
+        className="bg-[#18181b] border border-zinc-700 w-full max-w-3xl rounded-xl shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-lg">
+        <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-xl">
           <h2 className="text-zinc-200 text-sm font-medium flex items-center gap-2">
             <FileText size={16} className="text-blue-500" />
             Foram encontradas {notas.length} notas com esse número. Qual você deseja?

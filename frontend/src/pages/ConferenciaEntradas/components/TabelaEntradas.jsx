@@ -1,0 +1,65 @@
+import React, { useMemo, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { COLUNAS_ENTRADAS, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
+import { CabecalhoOrdenavel, Variacao } from './ui';
+
+export default function TabelaEntradas({ entradas, onAbrirNota }) {
+  const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
+  const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
+
+  return (
+    <div className="overflow-auto max-h-[calc(100vh-460px)] min-h-[240px] custom-scrollbar">
+      <table className="w-full text-[13px] text-zinc-300 border-collapse">
+        <thead className="sticky top-0 z-10 bg-zinc-900">
+          <tr>
+            {COLUNAS_ENTRADAS.map((col) => (
+              <CabecalhoOrdenavel
+                key={col.chave}
+                coluna={col}
+                ordem={ordem}
+                onOrdenar={(chave) => setOrdem((o) => proximaOrdem(o, chave))}
+              />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((e, idx) => (
+            <tr
+              key={`${e.numord}-${idx}`}
+              className={`border-b border-zinc-800/60 hover:bg-blue-500/[0.07] transition-colors ${
+                idx % 2 === 1 ? 'bg-zinc-900/30' : ''
+              }`}
+            >
+              {COLUNAS_ENTRADAS.map((col) => {
+                let conteudo;
+                if (col.chave === 'VAR_LISTA') conteudo = <Variacao valor={e.VAR_LISTA} limite={0} subirEhRuim />;
+                else if (col.chave === 'nota')
+                  conteudo = (
+                    <button
+                      onClick={() => onAbrirNota(e.numord)}
+                      className="inline-flex items-center gap-1 font-mono text-blue-400/90 hover:text-blue-300 hover:underline underline-offset-2"
+                      title="Conferir esta nota"
+                    >
+                      {e.nota} <ExternalLink size={11} className="opacity-60" />
+                    </button>
+                  );
+                else conteudo = formatarValor(e[col.chave], col.tipo);
+                return (
+                  <td
+                    key={col.chave}
+                    className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
+                      ['moeda', 'num', 'pct_diff'].includes(col.tipo) ? 'tabular-nums' : ''
+                    } ${col.chave === 'Fornecedor' ? 'max-w-[280px] truncate' : ''}`}
+                    title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
+                  >
+                    {conteudo}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

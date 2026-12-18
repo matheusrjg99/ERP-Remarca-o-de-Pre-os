@@ -3,8 +3,10 @@ import { COLUNAS_PADRAO, CORES_PADRAO } from './colunas';
 // Preferências por usuário no navegador (no desktop ficavam em %APPDATA%/ConfereNota)
 const chaveStorage = () => {
   const usuario = localStorage.getItem('usuario') || 'anonimo';
-  return `sophon:conferencia_nf:prefs:${usuario}`;
+  return `sophon:conferencia_entradas:prefs:${usuario}`;
 };
+
+const MAX_RECENTES = 6;
 
 function ler() {
   try {
@@ -14,8 +16,8 @@ function ler() {
   }
 }
 
-function gravar(dados) {
-  localStorage.setItem(chaveStorage(), JSON.stringify(dados));
+function gravar(parcial) {
+  localStorage.setItem(chaveStorage(), JSON.stringify({ ...ler(), ...parcial }));
 }
 
 export function carregarColunas() {
@@ -34,5 +36,18 @@ export function carregarCores() {
 }
 
 export function salvarPreferencias(visiveis, cores) {
-  gravar({ ...ler(), visiveis, cores });
+  gravar({ visiveis, cores });
+}
+
+/** Buscas recentes por modo ('nota' | 'produto') */
+export function carregarRecentes(modo) {
+  const recentes = ler().recentes?.[modo];
+  return Array.isArray(recentes) ? recentes : [];
+}
+
+export function registrarRecente(modo, termo) {
+  const atuais = carregarRecentes(modo).filter((t) => t !== termo);
+  const recentes = { ...(ler().recentes || {}), [modo]: [termo, ...atuais].slice(0, MAX_RECENTES) };
+  gravar({ recentes });
+  return recentes[modo];
 }

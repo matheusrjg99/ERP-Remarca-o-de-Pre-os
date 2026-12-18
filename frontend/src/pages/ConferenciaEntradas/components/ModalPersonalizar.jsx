@@ -59,10 +59,10 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalva
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-[#18181b] border border-zinc-700 w-full max-w-lg rounded-lg shadow-2xl flex flex-col max-h-[85vh]"
+        className="bg-[#18181b] border border-zinc-700 w-full max-w-lg rounded-xl shadow-2xl flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-lg">
+        <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-xl">
           <h2 className="text-zinc-200 text-sm font-medium">Personalizar</h2>
           <button onClick={onClose} className="text-zinc-500 hover:text-rose-500 transition-colors" title="Fechar">
             <X size={18} />

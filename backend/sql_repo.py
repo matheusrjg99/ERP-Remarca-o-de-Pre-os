@@ -17,7 +17,7 @@ class Scripts:
                 PC.faconv
             FROM ProdutoCad PC
             INNER JOIN ComplementoProduto CP ON CP.CodPro = PC.CodPro
-            WHERE PC.CodPro IN (?)
+            WHERE PC.CodPro IN ({codigos})
         ),
 
         -- 2. Cálculos (uma vez só)
@@ -218,6 +218,10 @@ class Scripts:
             WHERE nf.numnota = ?
         """,
 
+        'buscar_notas_produto': """
+            SELECT DISTINCT numord FROM ITNFENTCAD WHERE codpro = ? ORDER BY dtcheg DESC
+        """,
+
         'remarcação': """                     
             UPDATE produtocad
             SET precoven = ?, 
@@ -248,8 +252,6 @@ class Scripts:
             LEFT JOIN FORNECECAD f ON p.codfor = f.oid
             LEFT JOIN item i ON p.Disponibilidade = i.OID
             LEFT JOIN CLASSIFCAD c ON p.clasprod = c.clasprod
-            WHERE 1=1
-            ORDER BY p.codpro
         """, 
 
         'listar_fornecedores': """

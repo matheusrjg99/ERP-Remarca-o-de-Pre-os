@@ -1,1 +1,3 @@
-Nothing should be ignored based on the provided file changes. The only modified file is a Python source file (`backend/routes/nc_routes.py`), which should not be added to .gitignore.
+Nothing should be ignored since the only modified file is a source code file (.js) and there are no build artifacts, dependencies, or temporary files in the changes.
+__pycache__/
+*.pyc

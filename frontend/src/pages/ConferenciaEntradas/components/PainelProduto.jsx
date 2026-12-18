@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Package, Tags, Users } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, comVariacoes,
+  formatarValor, comVariacoes,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
-import { BadgeDisponibilidade, BotaoPersonalizar, Kpi, Seletor } from './ui';
+import { BadgeDisponibilidade, BotaoIndicadores, BotaoPersonalizar, Seletor } from './ui';
+import PainelIndicadores from './PainelIndicadores';
+import { MAPA_INDICADORES } from '../utils/indicadores';
 import TabelaEntradas from './TabelaEntradas';
 import Recolhivel from './Recolhivel';
 import MenuExportar from './MenuExportar';
@@ -14,24 +16,23 @@ const LIMITES = [10, 30, 100];
 export default function PainelProduto({
   historico, cores, limite, limiteAumento, podeRemarcar, colunasEntradas, colunasFornecedores, onPersonalizar,
   onMudarLimite, onMudarMeses, onAbrirNota, onEnviarRemarcacao, onAviso, personalizando,
+  indicadores, onPersonalizarIndicadores,
 }) {
   const [verFornecedores, setVerFornecedores] = useState(false);
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
   const entradas = useMemo(() => comVariacoes(historico.entradas), [historico.entradas]);
-  const dif = Number(resumo.dif_mkp) || 0;
+  const ctxIndicadores = { resumo, entradas };
   const nomeArquivo = `historico_produto_${resumo.codpro}`;
 
   const pdf = () => {
     const ok = exportarPdf({
       titulo: `Histórico de entradas · ${resumo.descricao || resumo.codpro}`,
       subtitulo: `Cód. ${resumo.codpro}${resumo.disponibilidade ? ` · ${resumo.disponibilidade}` : ''}`,
-      resumo: [
-        { rotulo: 'Custo atual', valor: formatarMoeda(resumo.custo_atual) },
-        { rotulo: 'Venda atual', valor: formatarMoeda(resumo.venda_atual) },
-        { rotulo: 'Venda sugerida', valor: formatarMoeda(resumo.venda_sugerida) },
-        { rotulo: 'Markup real / cadastro', valor: `${formatarPercentual(resumo.mkp_real)} / ${formatarPercentual(resumo.mkp)}` },
-        { rotulo: 'Último preço de lista', valor: formatarMoeda(resumo.ultimo_preco_lista) },
-      ],
+      // Os mesmos indicadores do painel, na ordem e com os nomes do usuário
+      resumo: indicadores.map((cfg) => {
+        const def = MAPA_INDICADORES.produto[cfg.chave];
+        return { rotulo: cfg.rotulo || def.rotulo, valor: formatarValor(def.valor(ctxIndicadores), def.tipo) };
+      }),
       colunas: colunasEntradas,
       linhas: entradas,
     });
@@ -56,6 +57,7 @@ export default function PainelProduto({
             </p>
           </div>
           <BadgeDisponibilidade valor={resumo.disponibilidade} cores={cores} />
+          <BotaoIndicadores onClick={onPersonalizarIndicadores} />
           <button
             onClick={() => setVerFornecedores(true)}
             className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs inline-flex items-center gap-1.5 transition-colors"
@@ -73,27 +75,7 @@ export default function PainelProduto({
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <Kpi rotulo="Custo atual" valor={formatarMoeda(resumo.custo_atual)} />
-          <Kpi rotulo="Venda atual" valor={formatarMoeda(resumo.venda_atual)} tom="azul" />
-          <Kpi rotulo="Venda sugerida" valor={formatarMoeda(resumo.venda_sugerida)} detalhe="custo × markup cadastrado" />
-          <Kpi
-            rotulo="Markup real × cadastro"
-            valor={formatarPercentual(resumo.mkp_real)}
-            detalhe={`cadastro ${formatarPercentual(resumo.mkp)} · dif. ${formatarPercentual(dif)}`}
-            tom={dif > 1 ? 'verde' : dif < -1 ? 'vermelho' : 'neutro'}
-          />
-          <Kpi
-            rotulo="Último preço de lista"
-            valor={formatarMoeda(resumo.ultimo_preco_lista)}
-            detalhe={
-              resumo.variacao_lista_pct === null || resumo.variacao_lista_pct === undefined
-                ? 'sem entrada anterior'
-                : `${resumo.variacao_lista_pct > 0 ? '+' : ''}${formatarPercentual(resumo.variacao_lista_pct)} vs. entrada anterior`
-            }
-            tom={resumo.variacao_lista_pct > limiteAumento ? 'vermelho' : resumo.variacao_lista_pct < 0 ? 'verde' : 'neutro'}
-          />
-        </div>
+        <PainelIndicadores painel="produto" config={indicadores} ctx={ctxIndicadores} />
       </section>
       </Recolhivel>
 

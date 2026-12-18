@@ -67,7 +67,7 @@ const moeda = new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 
-const paraNumero = (valor) => {
+export const paraNumero = (valor) => {
   const n = Number(valor);
   return Number.isFinite(n) ? n : 0;
 };

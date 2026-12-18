@@ -339,7 +339,7 @@ export default function ConferenciaEntradas({ onLogout }) {
   // Colunas de cada tabela, na ordem e com os nomes do usuário
   const colunas = Object.fromEntries(Object.keys(TABELAS).map((t) => [t, colunasDe(prefs, t)]));
 
-  const aplicarPreferencias = (config, cores, limiteAumento) => {
+  const aplicarPreferencias = (config, cores, limiteAumento, indicadores) => {
     atualizarPrefs(
       {
         ...prefs,
@@ -348,8 +348,9 @@ export default function ConferenciaEntradas({ onLogout }) {
         tabelas: Object.fromEntries(OUTRAS_TABELAS.map((t) => [t, config[t]])),
         cores,
         limite_aumento_lista: limiteAumento,
+        indicadores,
       },
-      ['visiveis', 'versao_colunas', 'rotulos', 'tabelas', 'cores', 'limite_aumento_lista'],
+      ['visiveis', 'versao_colunas', 'rotulos', 'tabelas', 'cores', 'limite_aumento_lista', 'indicadores'],
     );
     setModalPersonalizar(null);
   };
@@ -616,6 +617,8 @@ export default function ConferenciaEntradas({ onLogout }) {
                   podeConferir={podeConferir}
                   podeRemarcar={podeRemarcar}
                   onPersonalizar={() => setModalPersonalizar('nota')}
+                  indicadores={prefs.indicadores.nota}
+                  onPersonalizarIndicadores={() => setModalPersonalizar('indicadores:nota')}
                   onAbrirProduto={(cod) => abrirProduto(String(cod).trim(), true)}
                   onEnviarRemarcacao={enviarRemarcacao}
                   onAbrirNaRemarcacao={podeRemarcar ? abrirNotaNaRemarcacao : undefined}
@@ -631,6 +634,8 @@ export default function ConferenciaEntradas({ onLogout }) {
                   colunasFornecedores={colunas.fornecedores}
                   onPersonalizar={setModalPersonalizar}
                   personalizando={modalPersonalizar !== null}
+                  indicadores={prefs.indicadores.produto}
+                  onPersonalizarIndicadores={() => setModalPersonalizar('indicadores:produto')}
                   cores={prefs.cores}
                   limite={limite}
                   limiteAumento={prefs.limite_aumento_lista}
@@ -712,7 +717,8 @@ export default function ConferenciaEntradas({ onLogout }) {
       {modalPersonalizar && (
         <ModalPersonalizar
           configAtual={Object.fromEntries(Object.keys(TABELAS).map((t) => [t, configDe(prefs, t)]))}
-          tabelaInicial={modalPersonalizar}
+          indicadoresAtuais={prefs.indicadores}
+          inicial={modalPersonalizar}
           coresAtuais={prefs.cores}
           limiteAtual={prefs.limite_aumento_lista}
           onSalvar={aplicarPreferencias}

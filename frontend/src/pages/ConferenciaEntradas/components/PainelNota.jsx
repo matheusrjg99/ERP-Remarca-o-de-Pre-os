@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Search, Settings2, FileText, Tags } from 'lucide-react';
 import {
-  formatarMoeda, formatarPercentual, formatarValor, LIMITE_DIF_MKP, custoSubiu,
+  formatarValor, LIMITE_DIF_MKP, custoSubiu,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
-import { Kpi } from './ui';
+import { BotaoIndicadores } from './ui';
+import PainelIndicadores from './PainelIndicadores';
+import { MAPA_INDICADORES } from '../utils/indicadores';
 import TabelaItens from './TabelaItens';
 import Recolhivel from './Recolhivel';
 import MenuExportar from './MenuExportar';
@@ -19,8 +21,8 @@ const filtros = (limiteAumento) => [
 ];
 
 export default function PainelNota({
-  conferencia, colunas, cores, limiteAumento, podeConferir, podeRemarcar,
-  onPersonalizar, onAbrirProduto, onEnviarRemarcacao, onAbrirNaRemarcacao, onMarcar, onDesmarcar, onAviso,
+  conferencia, colunas, cores, limiteAumento, podeConferir, podeRemarcar, indicadores,
+  onPersonalizar, onPersonalizarIndicadores, onAbrirProduto, onEnviarRemarcacao, onAbrirNaRemarcacao, onMarcar, onDesmarcar, onAviso,
 }) {
   const { resumo, itens, numord, status_conferencia: status } = conferencia;
   const [filtro, setFiltro] = useState('todos');
@@ -46,6 +48,7 @@ export default function PainelNota({
   // Markup médio da nota: venda total sobre custo total
   const markupMedio = resumo.custo_total ? (resumo.venda_total / resumo.custo_total - 1) * 100 : null;
   const alternarFiltro = (id) => setFiltro((f) => (f === id ? 'todos' : id));
+  const ctxIndicadores = { resumo, itens, contagem, limiteAumento, markupMedio };
 
   const alternar = (cod) =>
     setSelecionados((s) => {
@@ -72,13 +75,12 @@ export default function PainelNota({
         `ordem ${numord}`,
         filtro !== 'todos' && `filtro: ${FILTROS.find((f) => f.id === filtro).rotulo}`,
       ].filter(Boolean).join(' · '),
+      // Os mesmos indicadores do painel, na ordem e com os nomes do usuário
       resumo: [
-        { rotulo: 'Itens', valor: String(resumo.quantidade_itens) },
-        { rotulo: 'Custo total', valor: formatarMoeda(resumo.custo_total) },
-        { rotulo: 'Venda total', valor: formatarMoeda(resumo.venda_total) },
-        { rotulo: 'Acima do markup', valor: String(resumo.itens_acima_markup) },
-        { rotulo: 'Abaixo do markup', valor: String(resumo.itens_abaixo_markup) },
-        { rotulo: `Custo subiu > ${formatarPercentual(limiteAumento)}`, valor: String(contagem.custo) },
+        ...indicadores.map((cfg) => {
+          const def = MAPA_INDICADORES.nota[cfg.chave];
+          return { rotulo: cfg.rotulo || def.rotulo, valor: formatarValor(def.valor(ctxIndicadores), def.tipo) };
+        }),
         ...(status ? [{ rotulo: 'Conferida por', valor: status.usuario_nome || '—' }] : []),
       ],
       colunas: colunasExport,
@@ -105,50 +107,26 @@ export default function PainelNota({
               {resumo.data && <> · chegada {formatarValor(resumo.data, 'data')}</>} · ordem {numord}
             </p>
           </div>
+          <div className="ml-auto flex items-center gap-2">
+          <BotaoIndicadores onClick={onPersonalizarIndicadores} />
           {onAbrirNaRemarcacao && (
             <button
               onClick={() => onAbrirNaRemarcacao(numord, resumo.nota)}
-              className="ml-auto px-3 py-1.5 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors"
               title="Abrir todos os itens desta nota na Remarcação"
             >
               <Tags size={13} /> Abrir na Remarcação
             </button>
           )}
+          </div>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-          <Kpi rotulo="Itens" valor={resumo.quantidade_itens} />
-          <Kpi rotulo="Custo total" valor={formatarMoeda(resumo.custo_total)} />
-          <Kpi
-            rotulo="Venda total"
-            valor={formatarMoeda(resumo.venda_total)}
-            detalhe={markupMedio !== null ? `markup médio ${formatarPercentual(markupMedio)}` : undefined}
-            tom="azul"
-          />
-          <Kpi
-            rotulo="Acima do markup"
-            valor={resumo.itens_acima_markup}
-            detalhe="venda acima do cadastrado"
-            tom={resumo.itens_acima_markup ? 'verde' : 'neutro'}
-            onClick={() => alternarFiltro('acima')}
-            ativo={filtro === 'acima'}
-          />
-          <Kpi
-            rotulo="Abaixo do markup"
-            valor={resumo.itens_abaixo_markup}
-            detalhe="candidatos a remarcação"
-            tom={resumo.itens_abaixo_markup ? 'vermelho' : 'neutro'}
-            onClick={() => alternarFiltro('abaixo')}
-            ativo={filtro === 'abaixo'}
-          />
-          <Kpi
-            rotulo="Custo subiu"
-            valor={contagem.custo}
-            detalhe={`lista > ${formatarPercentual(limiteAumento)} vs. compra anterior`}
-            tom={contagem.custo ? 'vermelho' : 'neutro'}
-            onClick={() => alternarFiltro('custo')}
-            ativo={filtro === 'custo'}
-          />
-        </div>
+        <PainelIndicadores
+          painel="nota"
+          config={indicadores}
+          ctx={ctxIndicadores}
+          filtro={filtro}
+          onFiltro={alternarFiltro}
+        />
         <BarraConferencia
           status={status}
           podeConferir={podeConferir}

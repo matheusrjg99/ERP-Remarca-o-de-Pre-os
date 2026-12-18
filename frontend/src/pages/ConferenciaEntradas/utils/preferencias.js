@@ -1,6 +1,7 @@
 import {
   COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO, TABELAS, TAMANHO_MAXIMO_ROTULO,
 } from './colunas';
+import { normalizarIndicadores } from './indicadores';
 
 /**
  * Preferências do módulo.
@@ -122,6 +123,11 @@ export function normalizar(bruto = {}) {
         return [t, { visiveis: normalizarVisiveis(visiveisSalvas, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
       }),
     ),
+    // Painel de detalhamento (cartões) de cada visão
+    indicadores: {
+      nota: normalizarIndicadores(bruto.indicadores?.nota, 'nota'),
+      produto: normalizarIndicadores(bruto.indicadores?.produto, 'produto'),
+    },
     cores,
     recentes,
     limite_aumento_lista: Number.isFinite(limite) && limite >= 0 ? limite : LIMITE_AUMENTO_LISTA_PADRAO,

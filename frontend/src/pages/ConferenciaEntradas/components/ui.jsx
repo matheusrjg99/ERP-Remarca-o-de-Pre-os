@@ -1,9 +1,9 @@
 import React from 'react';
-import { ArrowUp, ArrowDown, ChevronsUpDown, Settings2 } from 'lucide-react';
+import { ArrowUp, ArrowDown, ChevronsUpDown, Settings2, SlidersHorizontal } from 'lucide-react';
 import { LIMITE_DIF_MKP, formatarValor, corDaLinha, alinhar } from '../utils/colunas';
 
 /** Bloco de indicador: rótulo pequeno, valor grande, detalhe opcional */
-export function Kpi({ rotulo, valor, detalhe, tom = 'neutro', onClick, ativo }) {
+export function Kpi({ rotulo, valor, detalhe, tom = 'neutro', cor, onClick, ativo, title }) {
   const cores = {
     neutro: 'text-zinc-100',
     azul: 'text-blue-400',
@@ -14,12 +14,15 @@ export function Kpi({ rotulo, valor, detalhe, tom = 'neutro', onClick, ativo }) 
   return (
     <Tag
       onClick={onClick}
-      className={`text-left rounded-lg border px-4 py-3 transition-colors ${
+      title={title}
+      className={`min-w-0 text-left rounded-lg border px-4 py-3 transition-colors ${
         ativo ? 'border-blue-500/50 bg-blue-500/5' : 'border-zinc-800 bg-zinc-900/40'
       } ${onClick ? 'hover:border-zinc-700 cursor-pointer' : ''}`}
     >
       <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{rotulo}</p>
-      <p className={`text-lg font-semibold mt-1 tabular-nums truncate ${cores[tom]}`}>{valor}</p>
+      <p className={`text-lg font-semibold mt-1 tabular-nums truncate ${cor ? '' : cores[tom]}`} style={cor ? { color: cor } : undefined}>
+        {valor}
+      </p>
       {detalhe && <p className="text-[11px] text-zinc-500 mt-0.5 truncate">{detalhe}</p>}
     </Tag>
   );
@@ -111,6 +114,19 @@ export function BotaoPersonalizar({ onClick }) {
       title="Colunas e nomes desta tabela"
     >
       <Settings2 size={14} /> Personalizar
+    </button>
+  );
+}
+
+/** Botão discreto do cabeçalho dos painéis: abre o Personalizar na aba Indicadores */
+export function BotaoIndicadores({ onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs inline-flex items-center gap-1.5 transition-colors"
+      title="Escolher os indicadores deste painel, a ordem, os nomes e as cores"
+    >
+      <SlidersHorizontal size={13} /> Indicadores
     </button>
   );
 }

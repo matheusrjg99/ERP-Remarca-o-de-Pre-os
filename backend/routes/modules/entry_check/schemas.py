@@ -137,6 +137,20 @@ class PreferenciasTabela(BaseModel):
     rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)
 
 
+class RegraCorIndicador(BaseModel):
+    limite: float = Field(..., ge=-1e9, le=1e9)
+    cor: str = Field(..., pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+class PreferenciaIndicador(BaseModel):
+    """Um cartão do painel de detalhamento: nome, cor normal e cores para valor alto/baixo."""
+    chave: str = Field(..., max_length=60)
+    rotulo: Optional[str] = Field(None, max_length=40)
+    cor: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    alto: Optional[RegraCorIndicador] = None
+    baixo: Optional[RegraCorIndicador] = None
+
+
 class PreferenciasModulo(BaseModel):
     visiveis: Optional[List[str]] = Field(None, max_length=50)
     cores: Optional[Dict[str, str]] = None
@@ -148,3 +162,5 @@ class PreferenciasModulo(BaseModel):
     rotulos: Optional[Dict[str, Annotated[str, Field(max_length=40)]]] = Field(None, max_length=60)
     # As outras tabelas (a da nota usa visiveis/rotulos acima, por compatibilidade)
     tabelas: Optional[Dict[Literal["produto", "fornecedores", "recentes"], PreferenciasTabela]] = None
+    # Cartões do painel de detalhamento de cada visão, na ordem do usuário
+    indicadores: Optional[Dict[Literal["nota", "produto"], List[PreferenciaIndicador]]] = None

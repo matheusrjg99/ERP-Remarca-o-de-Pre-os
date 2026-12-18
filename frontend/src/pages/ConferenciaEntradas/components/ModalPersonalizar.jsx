@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
-import { X, ChevronUp, ChevronDown, Columns3, Palette, RotateCcw, BellRing } from 'lucide-react';
+import { X, Columns3, Palette, RotateCcw, BellRing, LayoutGrid, ChevronDown } from 'lucide-react';
 import {
   CORES_PADRAO, DISPONIBILIDADES, LIMITE_AUMENTO_LISTA_PADRAO, TABELAS, TAMANHO_MAXIMO_ROTULO,
 } from '../utils/colunas';
 import { normalizarRotulos } from '../utils/preferencias';
+import {
+  CATALOGO, COR, CORES_SUGERIDAS, INDICADORES_PADRAO, MAPA_INDICADORES, PAINEIS, temRegraDeCor,
+} from '../utils/indicadores';
+import ListaArrastavel from './ListaArrastavel';
 
 const SUGESTOES = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#71717a'];
 const IDS_TABELAS = Object.keys(TABELAS);
+const IDS_PAINEIS = Object.keys(PAINEIS);
 
 /** Estado editável de uma tabela: ordem completa (visíveis primeiro), visíveis e nomes */
-function estadoInicial(config, tabela) {
+function estadoTabela(config, tabela) {
   const todas = TABELAS[tabela].colunas.map((c) => c.chave);
   return {
     ordem: [...config.visiveis, ...todas.filter((c) => !config.visiveis.includes(c))],
@@ -18,28 +23,135 @@ function estadoInicial(config, tabela) {
   };
 }
 
+const regraEditavel = (r, corPadrao) =>
+  r ? { ativo: true, limite: String(r.limite).replace('.', ','), cor: r.cor } : { ativo: false, limite: '', cor: corPadrao };
+
+/** Estado editável de um painel: ordem completa (visíveis primeiro), visíveis e a configuração de cada indicador */
+function estadoPainel(lista, painel) {
+  const todas = CATALOGO[painel].map((i) => i.chave);
+  const visiveis = lista.map((i) => i.chave);
+  const porChave = Object.fromEntries(lista.map((i) => [i.chave, i]));
+  return {
+    ordem: [...visiveis, ...todas.filter((c) => !visiveis.includes(c))],
+    visiveis: new Set(visiveis),
+    cfg: Object.fromEntries(
+      todas.map((k) => {
+        const i = porChave[k] || {};
+        return [k, {
+          rotulo: i.rotulo || '',
+          cor: i.cor || '',
+          alto: regraEditavel(i.alto, COR.verde),
+          baixo: regraEditavel(i.baixo, COR.vermelho),
+        }];
+      }),
+    ),
+  };
+}
+
+const numeroDe = (texto) => Number(String(texto).trim().replace(',', '.'));
+const limiteInvalido = (r) => r.ativo && (String(r.limite).trim() === '' || !Number.isFinite(numeroDe(r.limite)));
+
+function SeletorCor({ valor, onMudar, permitirPadrao, rotulo }) {
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label={rotulo}>
+      {CORES_SUGERIDAS.map((s) => (
+        <button
+          key={s}
+          type="button"
+          onClick={() => onMudar(s)}
+          className={`w-4 h-4 rounded-sm transition-transform hover:scale-125 ${valor === s ? 'ring-2 ring-white/70' : ''}`}
+          style={{ backgroundColor: s }}
+          title={s}
+          aria-label={`${rotulo}: ${s}`}
+        />
+      ))}
+      <input
+        type="color"
+        value={valor || COR.neutro}
+        onChange={(e) => onMudar(e.target.value)}
+        className="w-6 h-6 ml-1 bg-transparent border-0 cursor-pointer"
+        title="Outra cor"
+        aria-label={`${rotulo}: outra cor`}
+      />
+      {permitirPadrao && (
+        <button
+          type="button"
+          onClick={() => onMudar('')}
+          className={`ml-1 text-[10px] uppercase tracking-wider ${valor ? 'text-zinc-500 hover:text-zinc-200' : 'text-zinc-200'}`}
+          title="Cor padrão (branco)"
+        >
+          Padrão
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LinhaRegra({ titulo, regra, unidade, onMudar }) {
+  const invalido = limiteInvalido(regra);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+      <label className="flex items-center gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={regra.ativo}
+          onChange={(e) => onMudar({ ...regra, ativo: e.target.checked })}
+          className="accent-blue-600 w-3.5 h-3.5"
+        />
+        {titulo}
+      </label>
+      <span className="inline-flex items-center gap-1">
+        {unidade === 'R$' && <span className="text-zinc-500">R$</span>}
+        <input
+          inputMode="decimal"
+          value={regra.limite}
+          onChange={(e) => onMudar({ ...regra, limite: e.target.value, ativo: true })}
+          placeholder="0"
+          aria-label={`${titulo}: limite`}
+          className={`w-20 bg-zinc-900 border rounded px-2 py-1 text-right tabular-nums text-zinc-100 focus:outline-none ${
+            invalido ? 'border-rose-500/60' : 'border-zinc-800 focus:border-blue-500/60'
+          }`}
+        />
+        {unidade === '%' && <span className="text-zinc-500">%</span>}
+      </span>
+      <span className="text-zinc-600">→</span>
+      <SeletorCor valor={regra.cor} onMudar={(cor) => onMudar({ ...regra, cor, ativo: true })} rotulo={`${titulo}: cor`} />
+    </div>
+  );
+}
+
 /**
  * @param configAtual { nota|produto|fornecedores|recentes: { visiveis, rotulos } }
- * @param tabelaInicial tabela aberta ao entrar na aba Colunas
- * onSalvar(config, cores, limite) — config no mesmo formato de configAtual
+ * @param indicadoresAtuais { nota|produto: [{ chave, rotulo?, cor?, alto?, baixo? }] }
+ * @param inicial 'nota' | 'produto' | ... (tabela na aba Colunas) ou 'indicadores:nota' | 'indicadores:produto'
+ * onSalvar(config, cores, limite, indicadores)
  */
-export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota', coresAtuais, limiteAtual, onSalvar, onClose }) {
-  const [aba, setAba] = useState('colunas');
-  const [tabela, setTabela] = useState(tabelaInicial);
+export default function ModalPersonalizar({
+  configAtual, indicadoresAtuais, inicial = 'nota', coresAtuais, limiteAtual, onSalvar, onClose,
+}) {
+  const [inicialAba, inicialAlvo] = String(inicial).startsWith('indicadores:') ? ['indicadores', inicial.split(':')[1]] : ['colunas', inicial];
+  const [aba, setAba] = useState(inicialAba);
+  const [tabela, setTabela] = useState(inicialAba === 'colunas' && TABELAS[inicialAlvo] ? inicialAlvo : 'nota');
+  const [painel, setPainel] = useState(inicialAba === 'indicadores' && PAINEIS[inicialAlvo] ? inicialAlvo : 'nota');
+  const [aberto, setAberto] = useState(null); // indicador com as cores abertas
+
   const [config, setConfig] = useState(() =>
-    Object.fromEntries(IDS_TABELAS.map((t) => [t, estadoInicial(configAtual[t], t)])),
+    Object.fromEntries(IDS_TABELAS.map((t) => [t, estadoTabela(configAtual[t], t)])),
   );
+  const [paineis, setPaineis] = useState(() =>
+    Object.fromEntries(IDS_PAINEIS.map((p) => [p, estadoPainel(indicadoresAtuais[p], p)])),
+  );
+  const [cores, setCores] = useState(() => ({ ...CORES_PADRAO, ...coresAtuais }));
+  const [limite, setLimite] = useState(String(limiteAtual ?? LIMITE_AUMENTO_LISTA_PADRAO).replace('.', ','));
+  const limiteNumero = numeroDe(limite);
+  const limiteValido = limite !== '' && Number.isFinite(limiteNumero) && limiteNumero >= 0 && limiteNumero <= 1000;
+
+  // ---------- Colunas ----------
   const atual = config[tabela];
   const definicao = Object.fromEntries(TABELAS[tabela].colunas.map((c) => [c.chave, c]));
   const mudarAtual = (fn) => setConfig((c) => ({ ...c, [tabela]: fn(c[tabela]) }));
-
   const renomear = (chave, nome) =>
     mudarAtual((t) => ({ ...t, rotulos: { ...t.rotulos, [chave]: nome.slice(0, TAMANHO_MAXIMO_ROTULO) } }));
-  const [cores, setCores] = useState(() => ({ ...CORES_PADRAO, ...coresAtuais }));
-  const [limite, setLimite] = useState(String(limiteAtual ?? LIMITE_AUMENTO_LISTA_PADRAO).replace('.', ','));
-  const limiteNumero = Number(String(limite).replace(',', '.'));
-  const limiteValido = limite !== '' && Number.isFinite(limiteNumero) && limiteNumero >= 0 && limiteNumero <= 1000;
-
   const alternar = (chave) =>
     mudarAtual((t) => {
       const visiveis = new Set(t.visiveis);
@@ -48,20 +160,28 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
       return { ...t, visiveis };
     });
 
-  const mover = (idx, delta) =>
-    mudarAtual((t) => {
-      const destino = idx + delta;
-      if (destino < 0 || destino >= t.ordem.length) return t;
-      const ordem = [...t.ordem];
-      [ordem[idx], ordem[destino]] = [ordem[destino], ordem[idx]];
-      return { ...t, ordem };
+  // ---------- Indicadores ----------
+  const pAtual = paineis[painel];
+  const mudarPainel = (fn) => setPaineis((p) => ({ ...p, [painel]: fn(p[painel]) }));
+  const mudarIndicador = (chave, mudanca) =>
+    mudarPainel((p) => ({ ...p, cfg: { ...p.cfg, [chave]: { ...p.cfg[chave], ...mudanca } } }));
+  const alternarIndicador = (chave) =>
+    mudarPainel((p) => {
+      const visiveis = new Set(p.visiveis);
+      if (visiveis.has(chave)) visiveis.delete(chave);
+      else visiveis.add(chave);
+      return { ...p, visiveis };
     });
+  const indicadoresInvalidos = (p) =>
+    paineis[p].ordem.some((k) => paineis[p].visiveis.has(k) && (limiteInvalido(paineis[p].cfg[k].alto) || limiteInvalido(paineis[p].cfg[k].baixo)));
 
   const restaurar = () => {
     if (aba === 'colunas') {
-      // Só a tabela que está aberta
       const todas = TABELAS[tabela].colunas.map((c) => c.chave);
       mudarAtual(() => ({ ordem: [...todas], visiveis: new Set(todas), rotulos: {} }));
+    } else if (aba === 'indicadores') {
+      mudarPainel(() => estadoPainel(INDICADORES_PADRAO[painel], painel));
+      setAberto(null);
     } else if (aba === 'cores') {
       setCores({ ...CORES_PADRAO });
     } else {
@@ -74,6 +194,12 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
       setAba('alertas');
       return;
     }
+    const comErro = IDS_PAINEIS.find(indicadoresInvalidos);
+    if (comErro) {
+      setAba('indicadores');
+      setPainel(comErro);
+      return;
+    }
     const resultado = Object.fromEntries(
       IDS_TABELAS.map((t) => {
         const { ordem, visiveis, rotulos } = config[t];
@@ -81,13 +207,29 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
         return [t, { visiveis: lista.length ? lista : [...ordem], rotulos: normalizarRotulos(rotulos, t) }];
       }),
     );
-    onSalvar(resultado, cores, limiteNumero);
+    const indicadores = Object.fromEntries(
+      IDS_PAINEIS.map((p) => {
+        const { ordem, visiveis, cfg } = paineis[p];
+        return [p, ordem.filter((k) => visiveis.has(k)).map((k) => {
+          const c = cfg[k];
+          const item = { chave: k };
+          if (c.rotulo.trim()) item.rotulo = c.rotulo.trim().slice(0, TAMANHO_MAXIMO_ROTULO);
+          if (c.cor) item.cor = c.cor;
+          if (temRegraDeCor(MAPA_INDICADORES[p][k])) {
+            if (c.alto.ativo) item.alto = { limite: numeroDe(c.alto.limite), cor: c.alto.cor };
+            if (c.baixo.ativo) item.baixo = { limite: numeroDe(c.baixo.limite), cor: c.baixo.cor };
+          }
+          return item;
+        })];
+      }),
+    );
+    onSalvar(resultado, cores, limiteNumero, indicadores);
   };
 
   const abaBtn = (id, Icone, rotulo) => (
     <button
       onClick={() => setAba(id)}
-      className={`px-4 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all ${
+      className={`px-3 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all ${
         aba === id ? 'bg-zinc-800 text-zinc-100 shadow-sm border border-zinc-700' : 'text-zinc-500 hover:text-zinc-300'
       }`}
     >
@@ -95,10 +237,28 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
     </button>
   );
 
+  const chips = (ids, ativo, onEscolher, rotuloDe) => (
+    <div className="flex flex-wrap gap-1 mb-3">
+      {ids.map((id) => (
+        <button
+          key={id}
+          onClick={() => onEscolher(id)}
+          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+            ativo === id
+              ? 'bg-blue-500/15 border-blue-500/40 text-blue-200'
+              : 'border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700'
+          }`}
+        >
+          {rotuloDe(id)}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-[#18181b] border border-zinc-700 w-full max-w-lg rounded-xl shadow-2xl flex flex-col max-h-[calc(85vh/var(--escala,1))]"
+        className="bg-[#18181b] border border-zinc-700 w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[calc(88vh/var(--escala,1))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-3 border-b border-zinc-800 flex justify-between items-center bg-[#09090b] rounded-t-xl">
@@ -109,44 +269,31 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
         </div>
 
         <div className="px-5 pt-4">
-          <div className="inline-flex bg-zinc-900 border border-zinc-800 p-1 rounded-md">
+          <div className="inline-flex flex-wrap bg-zinc-900 border border-zinc-800 p-1 rounded-md">
             {abaBtn('colunas', Columns3, 'Colunas')}
+            {abaBtn('indicadores', LayoutGrid, 'Indicadores')}
             {abaBtn('cores', Palette, 'Cores')}
             {abaBtn('alertas', BellRing, 'Alertas')}
           </div>
         </div>
 
         <div className="p-5 overflow-y-auto custom-scrollbar flex-1">
-          {aba === 'colunas' ? (
+          {aba === 'colunas' && (
             <>
-              <div className="flex flex-wrap gap-1 mb-3">
-                {IDS_TABELAS.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTabela(t)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                      tabela === t
-                        ? 'bg-blue-500/15 border-blue-500/40 text-blue-200'
-                        : 'border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700'
-                    }`}
-                  >
-                    {TABELAS[t].titulo}
-                  </button>
-                ))}
-              </div>
+              {chips(IDS_TABELAS, tabela, setTabela, (t) => TABELAS[t].titulo)}
               <p className="text-xs text-zinc-500 mb-3">
-                Marque as colunas que quer ver, mude a ordem com as setas e, se quiser, dê outro nome a cada uma.
+                Arraste as colunas para mudar a ordem, marque as que quer ver e, se quiser, dê outro nome a cada uma.
                 Em branco, fica o nome padrão.
               </p>
-              <ul className="space-y-1">
-                {atual.ordem.map((chave, idx) => {
+              <ListaArrastavel
+                chaves={atual.ordem}
+                onReordenar={(ordem) => mudarAtual((t) => ({ ...t, ordem }))}
+                rotuloDe={(k) => definicao[k].rotulo}
+                renderItem={(chave) => {
                   const padrao = definicao[chave].rotulo;
                   const visivel = atual.visiveis.has(chave);
                   return (
-                    <li
-                      key={chave}
-                      className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700"
-                    >
+                    <>
                       <input
                         type="checkbox"
                         checked={visivel}
@@ -164,28 +311,106 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
                           visivel ? 'text-zinc-200' : 'text-zinc-500'
                         }`}
                       />
-                      <button
-                        onClick={() => mover(idx, -1)}
-                        disabled={idx === 0}
-                        className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
-                        title="Mover para cima"
-                      >
-                        <ChevronUp size={16} />
-                      </button>
-                      <button
-                        onClick={() => mover(idx, 1)}
-                        disabled={idx === atual.ordem.length - 1}
-                        className="text-zinc-500 hover:text-zinc-200 disabled:opacity-20"
-                        title="Mover para baixo"
-                      >
-                        <ChevronDown size={16} />
-                      </button>
-                    </li>
+                    </>
                   );
-                })}
-              </ul>
+                }}
+              />
             </>
-          ) : aba === 'alertas' ? (
+          )}
+
+          {aba === 'indicadores' && (
+            <>
+              {chips(IDS_PAINEIS, painel, (p) => { setPainel(p); setAberto(null); }, (p) => (p === 'nota' ? 'Painel da nota fiscal' : 'Painel do produto'))}
+              <p className="text-xs text-zinc-500 mb-3">
+                Escolha os cartões do painel de detalhamento, arraste para mudar a ordem e dê o nome que quiser.
+                Em <span className="text-zinc-300">Cores</span>, defina a cor normal e as cores para quando o valor estiver alto ou baixo.
+              </p>
+              <ListaArrastavel
+                chaves={pAtual.ordem}
+                onReordenar={(ordem) => mudarPainel((p) => ({ ...p, ordem }))}
+                rotuloDe={(k) => MAPA_INDICADORES[painel][k].rotulo}
+                renderItem={(chave) => {
+                  const def = MAPA_INDICADORES[painel][chave];
+                  const c = pAtual.cfg[chave];
+                  const visivel = pAtual.visiveis.has(chave);
+                  const comErro = limiteInvalido(c.alto) || limiteInvalido(c.baixo);
+                  return (
+                    <>
+                      <input
+                        type="checkbox"
+                        checked={visivel}
+                        onChange={() => alternarIndicador(chave)}
+                        className="accent-blue-600 w-4 h-4 cursor-pointer"
+                        aria-label={`Mostrar o indicador ${def.rotulo}`}
+                      />
+                      <input
+                        value={c.rotulo}
+                        onChange={(e) => mudarIndicador(chave, { rotulo: e.target.value.slice(0, TAMANHO_MAXIMO_ROTULO) })}
+                        placeholder={def.rotulo}
+                        aria-label={`Nome do indicador ${def.rotulo}`}
+                        title={`Nome padrão: ${def.rotulo}`}
+                        className={`flex-1 min-w-0 bg-transparent border border-transparent hover:border-zinc-700 focus:border-blue-500/60 focus:bg-zinc-900 rounded px-2 py-0.5 text-sm outline-none placeholder:text-inherit ${
+                          visivel ? 'text-zinc-200' : 'text-zinc-500'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAberto(aberto === chave ? null : chave)}
+                        aria-expanded={aberto === chave}
+                        aria-label={`Cores do indicador ${def.rotulo}`}
+                        className={`flex items-center gap-1.5 px-2 py-1 rounded text-[11px] border transition-colors ${
+                          comErro ? 'border-rose-500/60 text-rose-300' : aberto === chave ? 'border-zinc-600 text-zinc-200' : 'border-transparent text-zinc-500 hover:text-zinc-200'
+                        }`}
+                      >
+                        <span className="flex -space-x-1">
+                          <span className="w-3 h-3 rounded-full border border-zinc-900" style={{ backgroundColor: c.cor || COR.neutro }} />
+                          {c.alto.ativo && <span className="w-3 h-3 rounded-full border border-zinc-900" style={{ backgroundColor: c.alto.cor }} />}
+                          {c.baixo.ativo && <span className="w-3 h-3 rounded-full border border-zinc-900" style={{ backgroundColor: c.baixo.cor }} />}
+                        </span>
+                        Cores
+                        <ChevronDown size={12} className={`transition-transform ${aberto === chave ? 'rotate-180' : ''}`} />
+                      </button>
+                    </>
+                  );
+                }}
+                renderExtra={(chave) => {
+                  if (aberto !== chave) return null;
+                  const def = MAPA_INDICADORES[painel][chave];
+                  const c = pAtual.cfg[chave];
+                  const unidade = def.cor ? '%' : def.tipo === 'pct' ? '%' : def.tipo === 'moeda' ? 'R$' : '';
+                  const sobre = def.cor ? def.cor.descricao : 'o valor';
+                  return (
+                    <div className="mx-3 mb-2 mt-0.5 p-3 rounded-md bg-zinc-950/60 border border-zinc-800 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                        <span className="w-24">Cor normal</span>
+                        <SeletorCor valor={c.cor} onMudar={(cor) => mudarIndicador(chave, { cor })} permitirPadrao rotulo="Cor normal" />
+                      </div>
+                      {temRegraDeCor(def) ? (
+                        <>
+                          <LinhaRegra
+                            titulo={`Quando ${sobre} for maior que`}
+                            regra={c.alto}
+                            unidade={unidade}
+                            onMudar={(alto) => mudarIndicador(chave, { alto })}
+                          />
+                          <LinhaRegra
+                            titulo={`Quando ${sobre} for menor que`}
+                            regra={c.baixo}
+                            unidade={unidade}
+                            onMudar={(baixo) => mudarIndicador(chave, { baixo })}
+                          />
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-zinc-500">Datas não têm cor por valor.</p>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+            </>
+          )}
+
+          {aba === 'alertas' && (
             <div className="space-y-3">
               <label htmlFor="limite-aumento" className="block text-sm text-zinc-200">Alerta de aumento de custo</label>
               <p className="text-xs text-zinc-500 leading-relaxed">
@@ -206,7 +431,9 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
               </div>
               {!limiteValido && <p className="text-xs text-rose-400">Informe um número entre 0 e 1000.</p>}
             </div>
-          ) : (
+          )}
+
+          {aba === 'cores' && (
             <div className="space-y-3">
               <p className="text-xs text-zinc-500">
                 A linha do item recebe a cor da sua disponibilidade. Sem cor, a tabela usa a zebra padrão.
@@ -256,7 +483,8 @@ export default function ModalPersonalizar({ configAtual, tabelaInicial = 'nota',
             onClick={restaurar}
             className="flex items-center gap-2 text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
           >
-            <RotateCcw size={14} /> {aba === 'colunas' ? 'Restaurar esta tabela' : 'Restaurar padrão'}
+            <RotateCcw size={14} />
+            {aba === 'colunas' ? 'Restaurar esta tabela' : aba === 'indicadores' ? 'Restaurar este painel' : 'Restaurar padrão'}
           </button>
           <div className="flex gap-2">
             <button

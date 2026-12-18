@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense,useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import LogoSophon from '../../components/LogoSophon';
 import ToggleSwitch from './components/ToggleSwitch';
@@ -141,6 +142,42 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       alert("Erro na busca ou registro não encontrado."); 
     }
   };
+
+  // ==========================================
+  // PRODUTOS ENVIADOS PELA CONFERÊNCIA DE ENTRADAS
+  // navigate('/remarcacao', { state: { origem, codigos, ambiente } })
+  // ==========================================
+  const location = useLocation();
+  const navigate = useNavigate();
+  const envioProcessado = useRef(false);
+
+  useEffect(() => {
+    const envio = location.state;
+    if (envioProcessado.current || envio?.origem !== 'conferencia_entradas' || !envio.codigos?.length) return;
+    envioProcessado.current = true;
+    const ambienteEnvio = ['producao', 'demo', 'treina'].includes(envio.ambiente) ? envio.ambiente : ambiente;
+    setAmbiente(ambienteEnvio);
+    // Limpa o state para um F5 não recarregar o envio
+    navigate(location.pathname, { replace: true, state: null });
+
+    (async () => {
+      setLoadingAcao(true);
+      try {
+        const res = await api.post(`/precificacao/produtos-lote?ambiente=${ambienteEnvio}`, { codigos: envio.codigos });
+        const dados = Array.isArray(res.data) ? res.data : [res.data];
+        setProdutos(dados.map(adaptarProdutoDeEntrada));
+        setSelecionados([]);
+        setSortConfig({ key: null, direction: 'asc' });
+      } catch (err) {
+        logError('Erro ao carregar produtos enviados pela Conferência de Entradas.', err);
+        alert('Não foi possível carregar os produtos enviados pela Conferência de Entradas.');
+      } finally {
+        setLoadingAcao(false);
+      }
+    })();
+    // Executa uma vez ao abrir a tela com um envio
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSelectNota = (numord) => {
     if (!podeSelecionarNota) {

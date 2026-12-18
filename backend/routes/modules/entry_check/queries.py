@@ -8,7 +8,7 @@ preço sugerido são idênticos nos dois modos.
 """
 
 _SELECT_ITENS = """
-    SELECT {top}
+    SELECT {top}{extra_colunas}
         a.numord AS numord,
         nf.numnota AS nota,
         CONVERT(varchar, nf.dtcheg, 23) AS DATA_NOTA,
@@ -73,6 +73,27 @@ _SELECT_ITENS = """
           AND PR.numord = a.numord
         ORDER BY PR.criadoem DESC
     ) frete
+    {extra_apply}
+"""
+
+# Entrada anterior do mesmo produto (antes desta nota), ignorando devoluções
+_APPLY_ENTRADA_ANTERIOR = """
+    OUTER APPLY (
+        SELECT TOP 1 a2.preco AS preco, CONVERT(varchar, nf2.dtcheg, 23) AS data
+        FROM ITNFENTCAD a2
+        INNER JOIN NFENTRACAD nf2 ON a2.numord = nf2.numord
+        WHERE a2.codpro = a.codpro
+          AND a2.numord <> a.numord
+          AND nf2.dtcheg <= nf.dtcheg
+          AND ISNULL(a2.serie, '') NOT LIKE '%dv%'
+        ORDER BY nf2.dtcheg DESC, a2.numord DESC
+    ) ant
+"""
+
+# Diferença entre markup real e cadastrado (mesma fórmula das colunas MKP_REAL - MKP)
+_DIF_MKP = """
+    ((CASE WHEN b.precocomp = 0 THEN 0 ELSE ((b.precoven-b.precocomp)/b.precocomp)*100 END) -
+     (CASE WHEN b.margemluc = 0 THEN 0 ELSE (b.margemluc/(100-b.margemluc))*100 END))
 """
 
 QUERIES = {
@@ -91,7 +112,13 @@ QUERIES = {
     """,
 
     # Itens de UMA nota (por numord)
-    "itens_nota": _SELECT_ITENS.format(top="") + """
+    "itens_nota": _SELECT_ITENS.format(
+        top="",
+        extra_colunas="""
+        CAST(ant.preco AS DECIMAL(18,2)) AS RS_LISTA_ANT,
+        ant.data AS DATA_LISTA_ANT,""",
+        extra_apply=_APPLY_ENTRADA_ANTERIOR,
+    ) + """
         WHERE a.numord = ?
         ORDER BY b.precocomp;
     """,
@@ -113,9 +140,91 @@ QUERIES = {
 
     # Histórico de entradas de UM produto, mais recentes primeiro.
     # Ignora devoluções (série 'dv'), mesma regra de sql_repo 'consulta_codigo'.
-    "entradas_produto": _SELECT_ITENS.format(top="TOP (?)") + """
+    "entradas_produto": _SELECT_ITENS.format(top="TOP (?)", extra_colunas="", extra_apply="") + """
         WHERE a.codpro = ?
           AND ISNULL(a.serie, '') NOT LIKE '%dv%'
         ORDER BY nf.dtcheg DESC, a.numord DESC;
+    """,
+
+    # Compras do produto por fornecedor num período (preços na unidade de compra)
+    "fornecedores_produto": """
+        WITH compras AS (
+            SELECT
+                ISNULL(f.nome, '(sem fornecedor)') AS fornecedor,
+                a.preco,
+                a.quant,
+                nf.dtcheg,
+                ROW_NUMBER() OVER (
+                    PARTITION BY ISNULL(f.nome, '(sem fornecedor)')
+                    ORDER BY nf.dtcheg DESC, a.numord DESC
+                ) AS ordem
+            FROM ITNFENTCAD a
+            INNER JOIN NFENTRACAD nf ON a.numord = nf.numord
+            LEFT  JOIN FORNECECAD f  ON nf.codfor = f.oid
+            WHERE a.codpro = ?
+              AND ISNULL(a.serie, '') NOT LIKE '%dv%'
+              AND nf.dtcheg >= DATEADD(MONTH, -?, CAST(GETDATE() AS date))
+        )
+        SELECT
+            fornecedor,
+            COUNT(*) AS compras,
+            CAST(SUM(quant) AS DECIMAL(18,2)) AS quantidade,
+            CAST(MIN(preco) AS DECIMAL(18,2)) AS menor_lista,
+            CAST(AVG(preco) AS DECIMAL(18,2)) AS media_lista,
+            CAST(MAX(CASE WHEN ordem = 1 THEN preco END) AS DECIMAL(18,2)) AS ultimo_lista,
+            CONVERT(varchar, MAX(dtcheg), 23) AS ultima_compra
+        FROM compras
+        GROUP BY fornecedor
+        ORDER BY ultimo_lista;
+    """,
+
+    # Notas que chegaram nos últimos N dias, com contagem de itens fora do markup
+    "notas_recentes": f"""
+        SELECT TOP 300
+            nf.numord,
+            nf.numnota,
+            CONVERT(varchar, nf.dtcheg, 23) AS data,
+            f.nome AS fornecedor,
+            CAST(nf.valcontab AS DECIMAL(18,2)) AS valor_total,
+            COUNT(*) AS itens,
+            SUM(CASE WHEN {_DIF_MKP} < -? THEN 1 ELSE 0 END) AS itens_abaixo_markup,
+            SUM(CASE WHEN {_DIF_MKP} > ? THEN 1 ELSE 0 END) AS itens_acima_markup
+        FROM NFENTRACAD nf
+        INNER JOIN ITNFENTCAD a ON a.numord = nf.numord
+        INNER JOIN produtocad b ON a.codpro = b.codpro
+        LEFT  JOIN FORNECECAD f ON nf.codfor = f.oid
+        WHERE nf.dtcheg >= DATEADD(DAY, -?, CAST(GETDATE() AS date))
+          AND ISNULL(a.serie, '') NOT LIKE '%dv%'
+        GROUP BY nf.numord, nf.numnota, nf.dtcheg, f.nome, nf.valcontab
+        ORDER BY nf.dtcheg DESC, nf.numord DESC;
+    """,
+}
+
+# ---------- Tabelas do Sophon (banco da aplicação) ----------
+
+QUERIES_APP = {
+    "status_conferencias": """
+        SELECT numord, usuario_nome, CONVERT(varchar, data_hora, 120) AS data_hora, observacao
+        FROM dbo.conferencias_entradas
+        WHERE base = ? AND numord IN ({placeholders});
+    """,
+
+    "inserir_conferencia": """
+        INSERT INTO dbo.conferencias_entradas
+            (base, numord, numnota, fornecedor, usuario_login, usuario_nome, data_hora,
+             observacao, itens, itens_abaixo_markup, custo_total, venda_total)
+        VALUES (?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, ?);
+    """,
+
+    "remover_conferencia": """
+        DELETE FROM dbo.conferencias_entradas WHERE base = ? AND numord = ?;
+    """,
+
+    "ler_preferencias": """
+        SELECT preferencias_json FROM API_USUARIOS WHERE login = ?;
+    """,
+
+    "gravar_preferencias": """
+        UPDATE API_USUARIOS SET preferencias_json = ? WHERE login = ?;
     """,
 }

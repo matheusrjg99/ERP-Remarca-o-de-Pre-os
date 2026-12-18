@@ -9,6 +9,8 @@ export const COLUNAS = [
   { chave: 'ENT', rotulo: 'Entrada', largura: 95, alinhamento: 'center', tipo: 'data' },
   { chave: 'REM', rotulo: 'Remarc.', largura: 95, alinhamento: 'center', tipo: 'data' },
   { chave: 'RS_LISTA', rotulo: 'Lista', largura: 100, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_LISTA_ANT', rotulo: 'Lista ant.', largura: 100, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
@@ -37,8 +39,15 @@ export const DISPONIBILIDADES = [
 // Sem cor configurada -> zebra normal
 export const CORES_PADRAO = Object.fromEntries(DISPONIBILIDADES.map((d) => [d.chave, '']));
 
-// Diferença de markup acima de ±1 ponto percentual é sinalizada
+// Diferença de markup acima de ±1 ponto percentual é sinalizada (mesmo valor do backend)
 export const LIMITE_DIF_MKP = 1;
+
+// Alerta de aumento de custo: variação do preço de lista sobre a compra anterior (%)
+export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
+
+/** Item cujo preço de lista subiu mais que o limite em relação à compra anterior */
+export const custoSubiu = (item, limite) =>
+  item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -58,6 +67,7 @@ export function formatarValor(valor, tipo) {
       return formatarMoeda(valor);
     case 'pct':
     case 'pct_diff':
+    case 'pct_custo':
       return formatarPercentual(valor);
     case 'data': {
       const partes = String(valor).split('-');
@@ -93,7 +103,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'QUAN', rotulo: 'Qtd', alinhamento: 'right', tipo: 'num' },
   { chave: 'UND', rotulo: 'Un.', alinhamento: 'center', tipo: 'texto' },
   { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_diff' },
+  { chave: 'VAR_LISTA', rotulo: 'Var. lista', alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
@@ -135,3 +145,6 @@ export function proximaOrdem(atual, chave) {
   if (atual.direcao === 'asc') return { chave, direcao: 'desc' };
   return { chave: null, direcao: 'asc' };
 }
+
+// Base da conferência -> ambiente equivalente na Remarcação
+export const AMBIENTE_REMARCACAO = { real: 'demo', fiscal: 'producao' };

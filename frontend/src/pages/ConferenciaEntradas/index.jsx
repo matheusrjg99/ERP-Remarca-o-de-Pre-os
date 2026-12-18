@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X,
+  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2,
 } from 'lucide-react';
 import { entryCheckService } from '@/services';
 import { usePermissions } from '@/hooks/usePermissions';
+import { error as logError } from '@/utils/logger';
 import LogoSophon from '../../components/LogoSophon';
 import UserAvatar from '../../components/UserAvatar';
 import PainelNota from './components/PainelNota';
 import PainelProduto from './components/PainelProduto';
+import PainelRecentes from './components/PainelRecentes';
 import ModalSelecaoNota from './components/ModalSelecaoNota';
 import ModalSelecaoProduto from './components/ModalSelecaoProduto';
 import ModalPersonalizar from './components/ModalPersonalizar';
-import {
-  carregarColunas, carregarCores, salvarPreferencias, carregarRecentes, registrarRecente,
-} from './utils/preferencias';
+import { AMBIENTE_REMARCACAO } from './utils/colunas';
+import { normalizar, lerLocal, gravarLocal, servidorVazio, comRecente } from './utils/preferencias';
 
 const BASES = [
   { id: 'real', rotulo: 'Real', banco: 'BDDEMO' },
@@ -25,6 +26,7 @@ const MODOS = {
   nota: {
     rotulo: 'Nota fiscal',
     icone: FileText,
+    cor: 'text-blue-400',
     label: 'Número da nota',
     placeholder: 'Ex.: 141209',
     dica: 'Confira custos, markups e preço sugerido de todos os itens de uma nota de entrada.',
@@ -32,19 +34,28 @@ const MODOS = {
   produto: {
     rotulo: 'Produto',
     icone: Package,
+    cor: 'text-violet-400',
     label: 'Código ou descrição do produto',
     placeholder: 'Ex.: 00123 ou parafuso sextavado',
-    dica: 'Veja o histórico de compras de um produto: preço de lista, impostos e frete em cada nota.',
+    dica: 'Histórico de compras do produto e comparação de preços entre fornecedores.',
+  },
+  recentes: {
+    rotulo: 'Notas recentes',
+    icone: Inbox,
+    cor: 'text-amber-400',
+    dica: 'Notas que chegaram nos últimos dias e ainda não foram conferidas.',
   },
 };
 
 const PERMISSAO = 'conferencia_entradas:consultar';
+const PERMISSAO_CONFERIR = 'conferencia_entradas:conferir';
+const PERMISSAO_REMARCAR = 'precificacao:consultar';
 
 function mensagemErro(err) {
   const detalhe = err?.response?.data?.detail;
   if (typeof detalhe === 'string') return detalhe;
-  if (err?.response?.status === 403) return 'Você não tem permissão para esta consulta.';
-  return 'Não foi possível concluir a consulta. Tente novamente.';
+  if (err?.response?.status === 403) return 'Você não tem permissão para esta ação.';
+  return 'Não foi possível concluir a operação. Tente novamente.';
 }
 
 export default function ConferenciaEntradas({ onLogout }) {
@@ -57,26 +68,76 @@ export default function ConferenciaEntradas({ onLogout }) {
   const [termo, setTermo] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState(null); // { tipo: 'ok' | 'erro', texto }
   // Visão atual: { tipo: 'nota', dados } | { tipo: 'produto', dados, codpro }
   const [visao, setVisao] = useState(null);
-  // Pilha para voltar após navegar de uma nota para um produto (e vice-versa)
+  // Pilha para voltar após navegar entre nota, produto e notas recentes
   const [pilha, setPilha] = useState([]);
   const [notasParaSelecao, setNotasParaSelecao] = useState(null);
   const [produtosParaSelecao, setProdutosParaSelecao] = useState(null);
   const [limite, setLimite] = useState(30);
+  const [meses, setMeses] = useState(12);
+  const [dias, setDias] = useState(7);
+  const [recentes, setRecentes] = useState(null);
   const [modalPersonalizar, setModalPersonalizar] = useState(false);
-  const [colunasVisiveis, setColunasVisiveis] = useState(carregarColunas);
-  const [cores, setCores] = useState(carregarCores);
-  const [recentes, setRecentes] = useState(() => ({
-    nota: carregarRecentes('nota'),
-    produto: carregarRecentes('produto'),
-  }));
+  const [prefs, setPrefs] = useState(() => normalizar(lerLocal() || {}));
+  const timerAviso = useRef(null);
+
+  const podeConsultar = can(PERMISSAO);
+  const podeConferir = can(PERMISSAO_CONFERIR);
+  const podeRemarcar = can(PERMISSAO_REMARCAR);
+
+  const avisar = useCallback((texto, tipo = 'ok') => {
+    clearTimeout(timerAviso.current);
+    setAviso({ texto, tipo });
+    timerAviso.current = setTimeout(() => setAviso(null), 4500);
+  }, []);
+  useEffect(() => () => clearTimeout(timerAviso.current), []);
+
+  // ---------- Preferências: servidor é a fonte; localStorage é cópia ----------
+
+  useEffect(() => {
+    if (permissoesCarregando || !podeConsultar) return;
+    let ativo = true;
+    entryCheckService
+      .obterPreferencias()
+      .then((servidor) => {
+        if (!ativo) return;
+        if (servidorVazio(servidor)) {
+          // Primeira vez no servidor: leva o que estava só neste navegador
+          const local = lerLocal();
+          if (local) entryCheckService.salvarPreferencias(normalizar(local)).catch(() => {});
+          return;
+        }
+        const normalizadas = normalizar(servidor);
+        setPrefs(normalizadas);
+        gravarLocal(normalizadas);
+      })
+      .catch((err) => logError('Preferências do servidor indisponíveis; usando as deste navegador.', err));
+    return () => {
+      ativo = false;
+    };
+  }, [permissoesCarregando, podeConsultar]);
+
+  const atualizarPrefs = (novas, campos) => {
+    setPrefs(novas);
+    gravarLocal(novas);
+    const parcial = Object.fromEntries(campos.map((c) => [c, novas[c]]));
+    entryCheckService
+      .salvarPreferencias(parcial)
+      .catch((err) => logError('Não foi possível salvar preferências no servidor.', err));
+  };
+
+  const lembrar = (m, valor) => atualizarPrefs(comRecente(prefs, m, valor), ['recentes']);
+
+  // ---------- Navegação ----------
 
   const limpar = () => {
     setVisao(null);
     setPilha([]);
     setNotasParaSelecao(null);
     setProdutosParaSelecao(null);
+    setRecentes(null);
     setErro('');
   };
 
@@ -84,6 +145,7 @@ export default function ConferenciaEntradas({ onLogout }) {
     if (nova === base) return;
     setBase(nova);
     limpar();
+    if (modo === 'recentes') carregarRecentes(dias, nova);
   };
 
   const mudarModo = (novo) => {
@@ -91,6 +153,11 @@ export default function ConferenciaEntradas({ onLogout }) {
     setModo(novo);
     setTermo('');
     setErro('');
+    if (novo === 'recentes') {
+      setVisao(null);
+      setPilha([]);
+      carregarRecentes(dias);
+    }
   };
 
   /** Executa uma consulta com indicador de carregamento e tratamento de erro */
@@ -108,12 +175,15 @@ export default function ConferenciaEntradas({ onLogout }) {
 
   /** Troca a visão; com `empilhar`, guarda a atual para o botão Voltar */
   const mostrar = (nova, empilhar = false) => {
-    if (empilhar && visao) setPilha((p) => [...p, visao]);
-    else if (!empilhar) setPilha([]);
+    if (empilhar) setPilha((p) => [...p, visao || { tipo: 'recentes' }]);
+    else setPilha([]);
     setVisao(nova);
   };
 
-  const lembrar = (m, valor) => setRecentes((r) => ({ ...r, [m]: registrarRecente(m, valor) }));
+  const carregarRecentes = (d = dias, b = base) =>
+    executar(async () => {
+      setRecentes(await entryCheckService.notasRecentes(d, b));
+    });
 
   const buscar = (e, valorForcado) => {
     e?.preventDefault();
@@ -134,7 +204,7 @@ export default function ConferenciaEntradas({ onLogout }) {
         if (resp.action === 'select_note') setNotasParaSelecao(resp.notas);
         else mostrar({ tipo: 'nota', dados: resp.conferencia });
       } else {
-        const resp = await entryCheckService.buscarProduto(valor, base, limite);
+        const resp = await entryCheckService.buscarProduto(valor, base, limite, meses);
         lembrar('produto', valor);
         if (resp.action === 'select_product') setProdutosParaSelecao(resp.produtos);
         else mostrar({ tipo: 'produto', dados: resp.historico, codpro: String(resp.historico.resumo.codpro).trim() });
@@ -149,41 +219,78 @@ export default function ConferenciaEntradas({ onLogout }) {
     });
   };
 
-  const abrirProduto = (codpro, empilhar = false, novoLimite = limite) => {
+  const abrirProduto = (codpro, empilhar = false) => {
     setProdutosParaSelecao(null);
     executar(async () => {
-      const dados = await entryCheckService.historicoProduto(codpro, base, novoLimite);
+      const dados = await entryCheckService.historicoProduto(codpro, base, limite, meses);
       mostrar({ tipo: 'produto', dados, codpro }, empilhar);
     });
   };
 
-  const mudarLimite = (novo) => {
-    setLimite(novo);
-    if (visao?.tipo === 'produto') {
-      executar(async () => {
-        const dados = await entryCheckService.historicoProduto(visao.codpro, base, novo);
-        setVisao({ ...visao, dados });
-      });
-    }
-  };
-
-  const voltar = () => {
-    setPilha((p) => {
-      const anterior = p[p.length - 1];
-      if (anterior) setVisao(anterior);
-      return p.slice(0, -1);
+  const recarregarProduto = (novoLimite, novosMeses) => {
+    if (visao?.tipo !== 'produto') return;
+    executar(async () => {
+      const dados = await entryCheckService.historicoProduto(visao.codpro, base, novoLimite, novosMeses);
+      setVisao({ ...visao, dados });
     });
   };
 
-  const aplicarPreferencias = (novasColunas, novasCores) => {
-    setColunasVisiveis(novasColunas);
-    setCores(novasCores);
-    salvarPreferencias(novasColunas, novasCores);
+  const voltar = () => {
+    const anterior = pilha[pilha.length - 1];
+    setPilha((p) => p.slice(0, -1));
+    if (anterior?.tipo === 'recentes') {
+      setVisao(null);
+      carregarRecentes();
+    } else if (anterior) {
+      setVisao(anterior);
+    }
+  };
+
+  // ---------- Conferência ----------
+
+  const marcar = async (numord, observacao) => {
+    try {
+      const status = await entryCheckService.marcarConferida(numord, base, observacao);
+      setVisao((v) => (v?.tipo === 'nota' ? { ...v, dados: { ...v.dados, status_conferencia: status } } : v));
+      avisar('Nota marcada como conferida.');
+    } catch (err) {
+      avisar(mensagemErro(err), 'erro');
+      // Outra pessoa pode ter conferido: atualiza o status mostrado
+      if (err?.response?.status === 409) abrirNota(numord);
+    }
+  };
+
+  const desmarcar = async (numord) => {
+    try {
+      await entryCheckService.desmarcarConferida(numord, base);
+      setVisao((v) => (v?.tipo === 'nota' ? { ...v, dados: { ...v.dados, status_conferencia: null } } : v));
+      avisar('Conferência desfeita.');
+    } catch (err) {
+      avisar(mensagemErro(err), 'erro');
+    }
+  };
+
+  // ---------- Remarcação ----------
+
+  const enviarRemarcacao = (codigos) => {
+    if (!codigos.length) return;
+    navigate('/remarcacao', {
+      state: { origem: 'conferencia_entradas', codigos, ambiente: AMBIENTE_REMARCACAO[base] },
+    });
+  };
+
+  const aplicarPreferencias = (visiveis, cores, limiteAumento) => {
+    atualizarPrefs(
+      { ...prefs, visiveis, cores, limite_aumento_lista: limiteAumento },
+      ['visiveis', 'cores', 'limite_aumento_lista'],
+    );
     setModalPersonalizar(false);
   };
 
   const bancoAtual = BASES.find((b) => b.id === base);
   const cfgModo = MODOS[modo];
+  const listaRecentes = modo !== 'recentes' ? prefs.recentes[modo] : [];
+  const destinoVoltar = pilha[pilha.length - 1]?.tipo;
 
   return (
     <div className="bg-[#09090b] min-h-screen text-zinc-300 font-sans selection:bg-blue-500/30 pb-10">
@@ -208,10 +315,8 @@ export default function ConferenciaEntradas({ onLogout }) {
                 key={b.id}
                 onClick={() => mudarBase(b.id)}
                 disabled={carregando}
-                className={`px-4 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all ${
-                  base === b.id
-                    ? 'bg-zinc-800 text-zinc-100 shadow-sm border border-zinc-700'
-                    : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
+                className={`px-4 py-1.5 flex items-center gap-2 rounded text-xs font-medium transition-all border ${
+                  base === b.id ? 'bg-zinc-800 text-zinc-100 shadow-sm border-zinc-700' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
                 }`}
               >
                 <Database size={14} /> {b.rotulo}
@@ -224,12 +329,30 @@ export default function ConferenciaEntradas({ onLogout }) {
         </div>
       </nav>
 
+      {/* AVISO FLUTUANTE */}
+      {aviso && (
+        <div
+          role="status"
+          className={`fixed bottom-6 right-6 z-[80] flex items-center gap-2 rounded-lg border px-4 py-3 text-sm shadow-2xl backdrop-blur ${
+            aviso.tipo === 'erro'
+              ? 'border-rose-500/30 bg-rose-950/80 text-rose-200'
+              : 'border-emerald-500/30 bg-emerald-950/80 text-emerald-200'
+          }`}
+        >
+          {aviso.tipo === 'erro' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+          {aviso.texto}
+          <button onClick={() => setAviso(null)} className="ml-2 opacity-60 hover:opacity-100" aria-label="Fechar aviso">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <main className="max-w-[1800px] mx-auto px-6 py-6 animate-in fade-in duration-300">
         {permissoesCarregando ? (
           <div className="flex items-center justify-center py-20">
             <div className="text-zinc-500 text-xs font-black uppercase tracking-widest animate-pulse">Carregando...</div>
           </div>
-        ) : !can(PERMISSAO) ? (
+        ) : !podeConsultar ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <AlertCircle size={32} className="text-zinc-600 mb-3" />
             <p className="text-zinc-400 text-sm">Você não tem permissão para a Conferência de Entradas.</p>
@@ -251,69 +374,71 @@ export default function ConferenciaEntradas({ onLogout }) {
                           type="button"
                           onClick={() => mudarModo(id)}
                           disabled={carregando}
-                          className={`px-3 flex items-center gap-2 rounded text-xs font-medium transition-all ${
-                            modo === id
-                              ? 'bg-zinc-800 text-zinc-100 shadow-sm border border-zinc-700'
-                              : 'text-zinc-500 hover:text-zinc-300 border border-transparent'
+                          className={`px-3 flex items-center gap-2 rounded text-xs font-medium transition-all border ${
+                            modo === id ? 'bg-zinc-800 text-zinc-100 shadow-sm border-zinc-700' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
                           }`}
                         >
-                          <Icone size={14} /> {m.rotulo}
+                          <Icone size={14} className={modo === id ? m.cor : ''} /> {m.rotulo}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <form onSubmit={buscar} className="flex items-end gap-3 flex-1 min-w-[320px]">
-                  <div className="flex flex-col gap-1.5 flex-1 max-w-xl">
-                    <label htmlFor="termo-busca" className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                      {cfgModo.label}
-                    </label>
-                    <div className="relative">
-                      <FileSearch size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600" />
-                      <input
-                        id="termo-busca"
-                        autoFocus
-                        autoComplete="off"
-                        inputMode={modo === 'nota' ? 'numeric' : 'text'}
-                        value={termo}
-                        onChange={(e) => setTermo(e.target.value)}
-                        placeholder={cfgModo.placeholder}
-                        disabled={carregando}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-md pl-9 pr-8 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 disabled:opacity-50"
-                      />
-                      {termo && !carregando && (
-                        <button
-                          type="button"
-                          onClick={() => setTermo('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300"
-                          title="Limpar"
-                        >
-                          <X size={14} />
-                        </button>
-                      )}
+                {modo !== 'recentes' ? (
+                  <form onSubmit={buscar} className="flex items-end gap-3 flex-1 min-w-[320px]">
+                    <div className="flex flex-col gap-1.5 flex-1 max-w-xl">
+                      <label htmlFor="termo-busca" className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        {cfgModo.label}
+                      </label>
+                      <div className="relative">
+                        <FileSearch size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600" />
+                        <input
+                          id="termo-busca"
+                          autoFocus
+                          autoComplete="off"
+                          inputMode={modo === 'nota' ? 'numeric' : 'text'}
+                          value={termo}
+                          onChange={(e) => setTermo(e.target.value)}
+                          placeholder={cfgModo.placeholder}
+                          disabled={carregando}
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-md pl-9 pr-8 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/30 disabled:opacity-50"
+                        />
+                        {termo && !carregando && (
+                          <button
+                            type="button"
+                            onClick={() => setTermo('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-600 hover:text-zinc-300"
+                            title="Limpar"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={carregando}
-                    className="h-[42px] px-5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium flex items-center gap-2 transition-colors shadow-[0_0_20px_rgba(37,99,235,0.25)]"
-                  >
-                    {carregando ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-                    {carregando ? 'Buscando...' : 'Buscar'}
-                  </button>
-                </form>
+                    <button
+                      type="submit"
+                      disabled={carregando}
+                      className="h-[42px] px-5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium flex items-center gap-2 transition-colors shadow-[0_0_20px_rgba(37,99,235,0.25)]"
+                    >
+                      {carregando ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                      {carregando ? 'Buscando...' : 'Buscar'}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="flex-1 min-w-[320px] text-xs text-zinc-500 self-center">{cfgModo.dica}</p>
+                )}
 
                 <span className="ml-auto text-[11px] text-zinc-600 self-center">
                   Base <span className="text-zinc-400">{bancoAtual.rotulo}</span> ({bancoAtual.banco})
                 </span>
               </div>
 
-              {recentes[modo].length > 0 && (
+              {listaRecentes.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 mt-4">
                   <History size={13} className="text-zinc-600" />
                   <span className="text-[11px] text-zinc-600">Recentes</span>
-                  {recentes[modo].map((r) => (
+                  {listaRecentes.map((r) => (
                     <button
                       key={r}
                       onClick={() => buscar(null, r)}
@@ -333,39 +458,68 @@ export default function ConferenciaEntradas({ onLogout }) {
               </div>
             )}
 
-            {pilha.length > 0 && (
-              <button
-                onClick={voltar}
-                className="mb-3 inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
-              >
-                <ArrowLeft size={14} /> Voltar para {pilha[pilha.length - 1].tipo === 'nota' ? 'a nota' : 'o produto'}
+            {pilha.length > 0 && visao && (
+              <button onClick={voltar} className="mb-3 inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-200 transition-colors">
+                <ArrowLeft size={14} /> Voltar para{' '}
+                {destinoVoltar === 'nota' ? 'a nota' : destinoVoltar === 'produto' ? 'o produto' : 'as notas recentes'}
               </button>
             )}
 
-            <div className={carregando && visao ? 'opacity-50 pointer-events-none transition-opacity' : 'transition-opacity'}>
+            <div className={carregando && (visao || recentes) ? 'opacity-50 pointer-events-none transition-opacity' : 'transition-opacity'}>
               {visao?.tipo === 'nota' && (
                 <PainelNota
-                  key={visao.dados.numord}
+                  key={`${base}-${visao.dados.numord}`}
                   conferencia={visao.dados}
-                  colunasVisiveis={colunasVisiveis}
-                  cores={cores}
+                  colunasVisiveis={prefs.visiveis}
+                  cores={prefs.cores}
+                  limiteAumento={prefs.limite_aumento_lista}
+                  podeConferir={podeConferir}
+                  podeRemarcar={podeRemarcar}
                   onPersonalizar={() => setModalPersonalizar(true)}
                   onAbrirProduto={(cod) => abrirProduto(String(cod).trim(), true)}
+                  onEnviarRemarcacao={enviarRemarcacao}
+                  onMarcar={marcar}
+                  onDesmarcar={desmarcar}
+                  onAviso={(t) => avisar(t, 'erro')}
                 />
               )}
               {visao?.tipo === 'produto' && (
                 <PainelProduto
                   historico={visao.dados}
-                  cores={cores}
+                  cores={prefs.cores}
                   limite={limite}
-                  onMudarLimite={mudarLimite}
+                  limiteAumento={prefs.limite_aumento_lista}
+                  podeRemarcar={podeRemarcar}
+                  onMudarLimite={(l) => {
+                    setLimite(l);
+                    recarregarProduto(l, meses);
+                  }}
+                  onMudarMeses={(m) => {
+                    setMeses(m);
+                    recarregarProduto(limite, m);
+                  }}
+                  onAbrirNota={(numord) => abrirNota(numord, true)}
+                  onEnviarRemarcacao={enviarRemarcacao}
+                  onAviso={(t) => avisar(t, 'erro')}
+                />
+              )}
+              {!visao && modo === 'recentes' && recentes && (
+                <PainelRecentes
+                  notas={recentes}
+                  dias={dias}
+                  carregando={carregando}
+                  onMudarDias={(d) => {
+                    setDias(d);
+                    carregarRecentes(d);
+                  }}
+                  onAtualizar={() => carregarRecentes()}
                   onAbrirNota={(numord) => abrirNota(numord, true)}
                 />
               )}
             </div>
 
-            {!visao && !erro && !carregando && (
-              <div className="grid md:grid-cols-2 gap-4 max-w-3xl mx-auto mt-12">
+            {!visao && modo !== 'recentes' && !erro && !carregando && (
+              <div className="grid md:grid-cols-3 gap-4 max-w-5xl mx-auto mt-12">
                 {Object.entries(MODOS).map(([id, m]) => {
                   const Icone = m.icone;
                   return (
@@ -373,14 +527,14 @@ export default function ConferenciaEntradas({ onLogout }) {
                       key={id}
                       onClick={() => {
                         mudarModo(id);
-                        document.getElementById('termo-busca')?.focus();
+                        if (id !== 'recentes') setTimeout(() => document.getElementById('termo-busca')?.focus(), 0);
                       }}
                       className={`text-left p-5 rounded-xl border transition-all ${
                         modo === id ? 'border-zinc-700 bg-zinc-900/60' : 'border-zinc-800/70 hover:border-zinc-700'
                       }`}
                     >
-                      <Icone size={20} className={id === 'nota' ? 'text-blue-400 mb-3' : 'text-violet-400 mb-3'} />
-                      <p className="text-sm font-medium text-zinc-200">Por {m.rotulo.toLowerCase()}</p>
+                      <Icone size={20} className={`${m.cor} mb-3`} />
+                      <p className="text-sm font-medium text-zinc-200">{id === 'recentes' ? m.rotulo : `Por ${m.rotulo.toLowerCase()}`}</p>
                       <p className="text-xs text-zinc-500 mt-1 leading-relaxed">{m.dica}</p>
                     </button>
                   );
@@ -388,7 +542,7 @@ export default function ConferenciaEntradas({ onLogout }) {
               </div>
             )}
 
-            {carregando && !visao && (
+            {carregando && !visao && !recentes && (
               <div className="flex items-center justify-center gap-2 py-20 text-zinc-500 text-sm">
                 <Loader2 size={16} className="animate-spin" /> Consultando...
               </div>
@@ -403,15 +557,16 @@ export default function ConferenciaEntradas({ onLogout }) {
       {produtosParaSelecao && (
         <ModalSelecaoProduto
           produtos={produtosParaSelecao}
-          cores={cores}
+          cores={prefs.cores}
           onSelect={(c) => abrirProduto(c)}
           onClose={() => setProdutosParaSelecao(null)}
         />
       )}
       {modalPersonalizar && (
         <ModalPersonalizar
-          visiveisAtuais={colunasVisiveis}
-          coresAtuais={cores}
+          visiveisAtuais={prefs.visiveis}
+          coresAtuais={prefs.cores}
+          limiteAtual={prefs.limite_aumento_lista}
           onSalvar={aplicarPreferencias}
           onClose={() => setModalPersonalizar(false)}
         />

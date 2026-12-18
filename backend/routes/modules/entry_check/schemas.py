@@ -2,10 +2,22 @@
 Schemas Pydantic do módulo Conferência de Entradas
 """
 from typing import Any, Dict, List, Literal, Optional, Union
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # 'real' -> bddemo | 'fiscal' -> Bdenter
 Base = Literal["real", "fiscal"]
+
+
+# ---------- Status de conferência ----------
+
+class StatusConferencia(BaseModel):
+    usuario_nome: Optional[str] = None
+    data_hora: Optional[str] = None
+    observacao: Optional[str] = None
+
+
+class ConferirRequest(BaseModel):
+    observacao: Optional[str] = Field(None, max_length=500)
 
 
 # ---------- Por nota ----------
@@ -34,6 +46,7 @@ class ConferenciaNota(BaseModel):
     base: Base
     resumo: ResumoNota
     itens: List[Dict[str, Any]]
+    status_conferencia: Optional[StatusConferencia] = None
 
 
 class BuscaNotasResponse(BaseModel):
@@ -41,6 +54,18 @@ class BuscaNotasResponse(BaseModel):
     action: Literal["found", "select_note"]
     notas: List[NotaResumo] = []
     conferencia: Optional[ConferenciaNota] = None
+
+
+class NotaRecente(BaseModel):
+    numord: int
+    numnota: Optional[Union[int, str]] = None
+    data: Optional[str] = None
+    fornecedor: Optional[str] = None
+    valor_total: Optional[float] = None
+    itens: int
+    itens_abaixo_markup: int
+    itens_acima_markup: int
+    status_conferencia: Optional[StatusConferencia] = None
 
 
 # ---------- Por produto ----------
@@ -69,10 +94,22 @@ class ResumoProduto(BaseModel):
     variacao_lista_pct: Optional[float] = None
 
 
+class FornecedorProduto(BaseModel):
+    fornecedor: str
+    compras: int
+    quantidade: Optional[float] = None
+    menor_lista: Optional[float] = None
+    media_lista: Optional[float] = None
+    ultimo_lista: Optional[float] = None
+    ultima_compra: Optional[str] = None
+
+
 class HistoricoProduto(BaseModel):
     base: Base
     resumo: ResumoProduto
     entradas: List[Dict[str, Any]]
+    fornecedores: List[FornecedorProduto] = []
+    meses_fornecedores: int
 
 
 class BuscaProdutosResponse(BaseModel):
@@ -80,3 +117,12 @@ class BuscaProdutosResponse(BaseModel):
     action: Literal["found", "select_product"]
     produtos: List[ProdutoResumo] = []
     historico: Optional[HistoricoProduto] = None
+
+
+# ---------- Preferências (guardadas em API_USUARIOS.preferencias_json) ----------
+
+class PreferenciasModulo(BaseModel):
+    visiveis: Optional[List[str]] = Field(None, max_length=50)
+    cores: Optional[Dict[str, str]] = None
+    recentes: Optional[Dict[str, List[str]]] = None
+    limite_aumento_lista: Optional[float] = Field(None, ge=0, le=1000)

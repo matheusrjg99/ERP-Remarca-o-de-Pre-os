@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import { COLUNAS_ENTRADAS, formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
 import { CabecalhoOrdenavel, Variacao } from './ui';
 
-export default function TabelaEntradas({ entradas, onAbrirNota }) {
+export default function TabelaEntradas({ entradas, onAbrirNota, limiteAumento = 0 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
   const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
 
@@ -32,7 +32,7 @@ export default function TabelaEntradas({ entradas, onAbrirNota }) {
             >
               {COLUNAS_ENTRADAS.map((col) => {
                 let conteudo;
-                if (col.chave === 'VAR_LISTA') conteudo = <Variacao valor={e.VAR_LISTA} limite={0} subirEhRuim />;
+                if (col.tipo === 'pct_custo') conteudo = <Variacao valor={e.VAR_LISTA} limite={limiteAumento} subirEhRuim />;
                 else if (col.chave === 'nota')
                   conteudo = (
                     <button
@@ -48,7 +48,7 @@ export default function TabelaEntradas({ entradas, onAbrirNota }) {
                   <td
                     key={col.chave}
                     className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
-                      ['moeda', 'num', 'pct_diff'].includes(col.tipo) ? 'tabular-nums' : ''
+                      ['moeda', 'num', 'pct_diff', 'pct_custo'].includes(col.tipo) ? 'tabular-nums' : ''
                     } ${col.chave === 'Fornecedor' ? 'max-w-[280px] truncate' : ''}`}
                     title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
                   >

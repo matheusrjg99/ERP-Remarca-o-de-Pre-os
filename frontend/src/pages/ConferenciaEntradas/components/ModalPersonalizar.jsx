@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { X, ChevronUp, ChevronDown, Columns3, Palette, RotateCcw } from 'lucide-react';
-import { COLUNAS_PADRAO, CORES_PADRAO, DISPONIBILIDADES, MAPA_COLUNAS } from '../utils/colunas';
+import { X, ChevronUp, ChevronDown, Columns3, Palette, RotateCcw, BellRing } from 'lucide-react';
+import {
+  COLUNAS_PADRAO, CORES_PADRAO, DISPONIBILIDADES, MAPA_COLUNAS, LIMITE_AUMENTO_LISTA_PADRAO,
+} from '../utils/colunas';
 
 const SUGESTOES = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#71717a'];
 
-export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalvar, onClose }) {
+export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, limiteAtual, onSalvar, onClose }) {
   const [aba, setAba] = useState('colunas');
   // Ordem completa: visíveis primeiro (na ordem do usuário), depois as ocultas
   const [ordem, setOrdem] = useState(() => [
@@ -13,6 +15,9 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalva
   ]);
   const [visiveis, setVisiveis] = useState(() => new Set(visiveisAtuais));
   const [cores, setCores] = useState(() => ({ ...CORES_PADRAO, ...coresAtuais }));
+  const [limite, setLimite] = useState(String(limiteAtual ?? LIMITE_AUMENTO_LISTA_PADRAO).replace('.', ','));
+  const limiteNumero = Number(String(limite).replace(',', '.'));
+  const limiteValido = limite !== '' && Number.isFinite(limiteNumero) && limiteNumero >= 0 && limiteNumero <= 1000;
 
   const alternar = (chave) => {
     setVisiveis((prev) => {
@@ -35,14 +40,20 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalva
     if (aba === 'colunas') {
       setOrdem([...COLUNAS_PADRAO]);
       setVisiveis(new Set(COLUNAS_PADRAO));
-    } else {
+    } else if (aba === 'cores') {
       setCores({ ...CORES_PADRAO });
+    } else {
+      setLimite(String(LIMITE_AUMENTO_LISTA_PADRAO));
     }
   };
 
   const salvar = () => {
     const resultado = ordem.filter((c) => visiveis.has(c));
-    onSalvar(resultado.length ? resultado : [...COLUNAS_PADRAO], cores);
+    if (!limiteValido) {
+      setAba('alertas');
+      return;
+    }
+    onSalvar(resultado.length ? resultado : [...COLUNAS_PADRAO], cores, limiteNumero);
   };
 
   const abaBtn = (id, Icone, rotulo) => (
@@ -72,7 +83,8 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalva
         <div className="px-5 pt-4">
           <div className="inline-flex bg-zinc-900 border border-zinc-800 p-1 rounded-md">
             {abaBtn('colunas', Columns3, 'Colunas')}
-            {abaBtn('cores', Palette, 'Cores por disponibilidade')}
+            {abaBtn('cores', Palette, 'Cores')}
+            {abaBtn('alertas', BellRing, 'Alertas')}
           </div>
         </div>
 
@@ -116,6 +128,27 @@ export default function ModalPersonalizar({ visiveisAtuais, coresAtuais, onSalva
                 </li>
               ))}
             </ul>
+          ) : aba === 'alertas' ? (
+            <div className="space-y-3">
+              <label htmlFor="limite-aumento" className="block text-sm text-zinc-200">Alerta de aumento de custo</label>
+              <p className="text-xs text-zinc-500 leading-relaxed">
+                O item é sinalizado quando o preço de lista desta nota passa do preço da compra anterior
+                do mesmo produto em mais que este percentual.
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  id="limite-aumento"
+                  inputMode="decimal"
+                  value={limite}
+                  onChange={(e) => setLimite(e.target.value)}
+                  className={`w-24 bg-zinc-900 border rounded-md px-3 py-2 text-sm text-zinc-100 text-right tabular-nums focus:outline-none ${
+                    limiteValido ? 'border-zinc-800 focus:border-blue-500/60' : 'border-rose-500/60'
+                  }`}
+                />
+                <span className="text-sm text-zinc-400">%</span>
+              </div>
+              {!limiteValido && <p className="text-xs text-rose-400">Informe um número entre 0 e 1000.</p>}
+            </div>
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-zinc-500">

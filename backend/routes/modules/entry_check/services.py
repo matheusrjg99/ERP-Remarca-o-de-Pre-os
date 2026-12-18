@@ -3,14 +3,18 @@ Services do módulo Conferência de Entradas
 Regra de negócio do Confere_NFE (busca de nota, itens e totais) estendida
 para o histórico de entradas por produto.
 """
+import json
+import logging
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
 
 from database import executar_query
-from .queries import QUERIES
+from .queries import QUERIES, QUERIES_APP
 
+
+logger = logging.getLogger(__name__)
 
 # Chave lógica -> banco real no SQL Server
 BANCOS = {
@@ -21,9 +25,23 @@ BANCOS = {
 # Diferença de markup (pontos percentuais) a partir da qual o item é sinalizado
 LIMITE_DIF_MKP = 1.0
 
+# Banco da aplicação (tabelas do Sophon: usuários, conferências)
+BANCO_APP = "Bddemo"
+
+# Chave do módulo dentro de API_USUARIOS.preferencias_json
+CHAVE_PREFERENCIAS = "conferencia_entradas"
+
 # Quantidade máxima de entradas no histórico de um produto
 LIMITE_ENTRADAS_PADRAO = 30
 LIMITE_ENTRADAS_MAXIMO = 200
+
+# Período (meses) da comparação de fornecedores de um produto
+MESES_FORNECEDORES_PADRAO = 12
+MESES_FORNECEDORES_MAXIMO = 60
+
+# Período (dias) da lista de notas recentes
+DIAS_RECENTES_PADRAO = 7
+DIAS_RECENTES_MAXIMO = 90
 
 
 def _resolver_banco(base: str) -> str:
@@ -63,7 +81,141 @@ async def _consultar(base: str, query: str, params: tuple, usuario: str, endpoin
     return [_normalizar(r) for r in (resultado or [])]
 
 
+async def _consultar_app(query: str, params: tuple, usuario: str, endpoint: str, is_select: bool = True) -> Any:
+    resultado = await executar_query(
+        banco=BANCO_APP, query=query, params=params,
+        usuario=usuario, endpoint=endpoint, is_select=is_select,
+    )
+    _checar_erro(resultado)
+    return [_normalizar(r) for r in (resultado or [])] if is_select else resultado
+
+
+def _variacao_pct(atual: Any, anterior: Any) -> Optional[float]:
+    """Variação percentual de `atual` sobre `anterior` (None se não há base de comparação)."""
+    if atual is None or not anterior:
+        return None
+    return round((_num(atual) / _num(anterior) - 1) * 100, 2)
+
+
 class ConferenciaService:
+
+    # ---------- Status de conferência (tabela dbo.conferencias_entradas) ----------
+
+    @staticmethod
+    async def status_conferencias(
+        base: str, numords: List[int], usuario: str, tolerante: bool = False,
+    ) -> Dict[int, Dict[str, Any]]:
+        """
+        Status de conferência por numord. Com `tolerante`, uma falha (ex.: migration
+        ainda não aplicada) não impede a consulta da nota: só fica sem status.
+        """
+        if not numords:
+            return {}
+        query = QUERIES_APP["status_conferencias"].format(placeholders=",".join("?" * len(numords)))
+        try:
+            linhas = await _consultar_app(query, (base, *numords), usuario, "/conferencia-entradas/status")
+        except HTTPException as e:
+            if not tolerante:
+                raise
+            logger.warning(f"Status de conferência indisponível: {e.detail}")
+            return {}
+        return {
+            int(l["numord"]): {k: l.get(k) for k in ("usuario_nome", "data_hora", "observacao")}
+            for l in linhas
+        }
+
+    @staticmethod
+    async def marcar_conferida(numord: int, base: str, usuario: dict, observacao: Optional[str]) -> Dict[str, Any]:
+        login = usuario.get("usuario_id") or "SISTEMA"
+        nome = usuario.get("nome") or login
+        existente = await ConferenciaService.status_conferencias(base, [numord], nome)
+        if numord in existente:
+            raise HTTPException(status_code=409, detail="Esta nota já foi marcada como conferida.")
+
+        # Totais calculados no servidor: o registro guarda a situação da nota no momento da conferência
+        conferencia = await ConferenciaService.conferir_nota(numord, base, nome)
+        resumo = conferencia["resumo"]
+        if not resumo["quantidade_itens"]:
+            raise HTTPException(status_code=404, detail="Nota sem itens; não há o que conferir.")
+
+        try:
+            await _consultar_app(
+                QUERIES_APP["inserir_conferencia"],
+                (
+                    base, numord, resumo["nota"], (resumo["fornecedor"] or "")[:150], login, nome,
+                    (observacao or "").strip()[:500] or None,
+                    resumo["quantidade_itens"], resumo["itens_abaixo_markup"],
+                    resumo["custo_total"], resumo["venda_total"],
+                ),
+                nome, "/conferencia-entradas/conferir", is_select=False,
+            )
+        except HTTPException as e:
+            # Outra pessoa marcou ao mesmo tempo (restrição UNIQUE base+numord)
+            if "UQ_ConfEntradas" in str(e.detail) or "2627" in str(e.detail):
+                raise HTTPException(status_code=409, detail="Esta nota já foi marcada como conferida.")
+            raise
+        status = await ConferenciaService.status_conferencias(base, [numord], nome)
+        return status.get(numord, {})
+
+    @staticmethod
+    async def desmarcar_conferida(numord: int, base: str, usuario: dict) -> None:
+        nome = usuario.get("nome") or usuario.get("usuario_id") or "SISTEMA"
+        await _consultar_app(
+            QUERIES_APP["remover_conferencia"], (base, numord), nome,
+            "/conferencia-entradas/desfazer-conferencia", is_select=False,
+        )
+
+    # ---------- Notas recentes ----------
+
+    @staticmethod
+    async def notas_recentes(dias: int, base: str, usuario: str) -> List[Dict[str, Any]]:
+        notas = await _consultar(
+            base, QUERIES["notas_recentes"], (LIMITE_DIF_MKP, LIMITE_DIF_MKP, dias), usuario,
+            "/conferencia-entradas/recentes",
+        )
+        status = await ConferenciaService.status_conferencias(
+            base, [int(n["numord"]) for n in notas], usuario, tolerante=True
+        )
+        for n in notas:
+            n["status_conferencia"] = status.get(int(n["numord"]))
+        return notas
+
+    # ---------- Preferências ----------
+
+    @staticmethod
+    async def _ler_preferencias_json(login: str) -> Dict[str, Any]:
+        """Lê o JSON inteiro do usuário. Falha (em vez de devolver vazio) para não sobrescrever outras chaves."""
+        linhas = await _consultar_app(QUERIES_APP["ler_preferencias"], (login,), login, "/conferencia-entradas/preferencias")
+        if not linhas:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+        bruto = linhas[0].get("preferencias_json")
+        if not bruto:
+            return {}
+        try:
+            dados = json.loads(bruto)
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=500, detail="Preferências do usuário estão corrompidas.")
+        return dados if isinstance(dados, dict) else {}
+
+    @staticmethod
+    async def obter_preferencias(login: str) -> Dict[str, Any]:
+        dados = await ConferenciaService._ler_preferencias_json(login)
+        modulo = dados.get(CHAVE_PREFERENCIAS)
+        return modulo if isinstance(modulo, dict) else {}
+
+    @staticmethod
+    async def salvar_preferencias(login: str, preferencias: Dict[str, Any]) -> Dict[str, Any]:
+        """Atualiza só a chave do módulo, preservando preferências de outros módulos (ex.: Remarcação)."""
+        dados = await ConferenciaService._ler_preferencias_json(login)
+        atual = dados.get(CHAVE_PREFERENCIAS) if isinstance(dados.get(CHAVE_PREFERENCIAS), dict) else {}
+        atual.update({k: v for k, v in preferencias.items() if v is not None})
+        dados[CHAVE_PREFERENCIAS] = atual
+        await _consultar_app(
+            QUERIES_APP["gravar_preferencias"], (json.dumps(dados, ensure_ascii=False), login), login,
+            "/conferencia-entradas/preferencias", is_select=False,
+        )
+        return atual
+
 
     # ---------- Por nota ----------
 
@@ -81,6 +233,9 @@ class ConferenciaService:
         itens = await _consultar(
             base, QUERIES["itens_nota"], (numord,), usuario, f"/conferencia-entradas/nf/{numord}"
         )
+        # Variação do preço de lista desta nota sobre a compra anterior do mesmo produto
+        for i in itens:
+            i["VAR_LISTA"] = _variacao_pct(i.get("RS_LISTA"), i.get("RS_LISTA_ANT"))
         primeiro = itens[0] if itens else {}
         resumo = {
             "nota": str(primeiro["nota"]) if primeiro.get("nota") is not None else None,
@@ -93,7 +248,11 @@ class ConferenciaService:
             "itens_acima_markup": sum(1 for i in itens if _num(i.get("DIF_MKP")) > LIMITE_DIF_MKP),
             "itens_abaixo_markup": sum(1 for i in itens if _num(i.get("DIF_MKP")) < -LIMITE_DIF_MKP),
         }
-        return {"numord": numord, "base": base, "resumo": resumo, "itens": itens}
+        status = await ConferenciaService.status_conferencias(base, [numord], usuario, tolerante=True)
+        return {
+            "numord": numord, "base": base, "resumo": resumo, "itens": itens,
+            "status_conferencia": status.get(numord),
+        }
 
     @staticmethod
     async def buscar_por_numero(numero: str, base: str, usuario: str) -> Dict[str, Any]:
@@ -109,7 +268,10 @@ class ConferenciaService:
     # ---------- Por produto ----------
 
     @staticmethod
-    async def historico_produto(codpro: str, base: str, usuario: str, limite: int = LIMITE_ENTRADAS_PADRAO) -> Dict[str, Any]:
+    async def historico_produto(
+        codpro: str, base: str, usuario: str,
+        limite: int = LIMITE_ENTRADAS_PADRAO, meses: int = MESES_FORNECEDORES_PADRAO,
+    ) -> Dict[str, Any]:
         codpro = (codpro or "").strip()
         if not codpro:
             raise HTTPException(status_code=400, detail="Informe o código do produto.")
@@ -126,9 +288,11 @@ class ConferenciaService:
         atual = entradas[0]
         lista_ultima = _opt(atual.get("RS_LISTA"))
         lista_anterior = _opt(entradas[1].get("RS_LISTA")) if len(entradas) > 1 else None
-        variacao = (
-            round((lista_ultima / lista_anterior - 1) * 100, 2)
-            if lista_ultima is not None and lista_anterior else None
+        variacao = _variacao_pct(lista_ultima, lista_anterior)
+        meses = max(1, min(int(meses), MESES_FORNECEDORES_MAXIMO))
+        fornecedores = await _consultar(
+            base, QUERIES["fornecedores_produto"], (codpro, meses), usuario,
+            f"/conferencia-entradas/produto/{codpro}/fornecedores",
         )
         resumo = {
             "codpro": atual.get("COD"),
@@ -146,10 +310,16 @@ class ConferenciaService:
             "ultimo_preco_lista": lista_ultima,
             "variacao_lista_pct": variacao,
         }
-        return {"base": base, "resumo": resumo, "entradas": entradas}
+        return {
+            "base": base, "resumo": resumo, "entradas": entradas,
+            "fornecedores": fornecedores, "meses_fornecedores": meses,
+        }
 
     @staticmethod
-    async def buscar_produtos(termo: str, base: str, usuario: str, limite: int = LIMITE_ENTRADAS_PADRAO) -> Dict[str, Any]:
+    async def buscar_produtos(
+        termo: str, base: str, usuario: str,
+        limite: int = LIMITE_ENTRADAS_PADRAO, meses: int = MESES_FORNECEDORES_PADRAO,
+    ) -> Dict[str, Any]:
         """Código ou descrição. 0 -> 404 | 1 -> já traz histórico | N -> pede seleção."""
         termo = (termo or "").strip()
         if len(termo) < 2 and not termo.isdigit():
@@ -169,5 +339,7 @@ class ConferenciaService:
         if unico is None:
             return {"action": "select_product", "produtos": produtos}
 
-        historico = await ConferenciaService.historico_produto(str(unico["codpro"]).strip(), base, usuario, limite)
+        historico = await ConferenciaService.historico_produto(
+            str(unico["codpro"]).strip(), base, usuario, limite, meses
+        )
         return {"action": "found", "produtos": [unico], "historico": historico}

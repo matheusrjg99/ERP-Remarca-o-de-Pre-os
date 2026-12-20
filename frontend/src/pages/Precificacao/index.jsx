@@ -176,8 +176,10 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
       const numnota = numnotaConhecida || (isNumOrd && /^\d+$/.test(registro) ? registro : null);
       ultimaConsulta.current = { registro: String(termoBusca), isNumOrd, ambiente: amb, numnota };
       carregarConferenciaNota(isNumOrd, termoBusca, amb, numnota);
-    } catch { 
-      alert("Erro na busca ou registro não encontrado."); 
+    } catch (err) {
+      alert(err?.response?.data?.detail && typeof err.response.data.detail === 'string'
+        ? err.response.data.detail
+        : "Erro na busca ou registro não encontrado.");
     }
   };
 
@@ -446,6 +448,8 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
     if (selecionados.length === 0) return;
     setLoadingAcao(true);
     let erros = 0;
+    const ignorados = [];
+    const errosIds = [];
     
     const produtosMarcados = produtos.filter(p => selecionados.includes(p.id));
 
@@ -475,6 +479,17 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
           precoRemarcacao = roundTo05(precoRemarcacao);
         }
 
+        // Trava de segurança: nunca grava preço/custo zerado, negativo ou inválido
+        // (ex.: produto sem custo → preço sugerido 0). Confere tudo ANTES de gravar
+        // qualquer campo, para não deixar o produto pela metade.
+        const valido = (n) => Number.isFinite(n) && n > 0;
+        if (!valido(precoRemarcacao)
+          || (opcoes.custo && custoEditado && !valido(custoFinal))
+          || (opcoes.mkp && markupEditado && !(Number.isFinite(mkpFinal) && mkpFinal > -100))) {
+          ignorados.push(p.id);
+          continue;
+        }
+
         // ✅ SÓ ENVIA ATUALIZAÇÃO DE MKP SE O USUÁRIO EDITOU MANUALMENTE E MARCOU A OPÇÃO
         if (opcoes.mkp && markupEditado) {
           await api.put(`/precificacao/atualizar-mkp`, null, { params: { codigo: p.id, novo_mkp: mkpFinal.toFixed(4), ambiente } });
@@ -490,22 +505,20 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
       } catch (err) { 
         logError(`Erro ao processar o produto ${p.id}:`, err);
-        erros++; 
+        erros++;
+        errosIds.push(p.id);
       }
     }
     setOpcoes({ mkp: false, custo: false });
 
 
-    if (erros === 0 || produtosMarcados.length > erros) {
+    const gravados = produtosMarcados.length - erros - ignorados.length;
+    if (gravados > 0) {
       try {
-        const codigosAtualizados = produtosMarcados.map(p => p.id);
-        const promises = codigosAtualizados.map(codigo => api.get(`/precificacao/produto/${codigo}?ambiente=${ambiente}`));
-        const responses = await Promise.all(promises);
-        
-        const produtosFresquinhos = responses.map(res => {
-          const dados = Array.isArray(res.data) ? res.data[0] : res.data;
-          return adaptarProdutoDeEntrada(dados);
-        });
+        // Uma consulta só para todos (antes era uma por produto, todas ao mesmo tempo)
+        const codigosAtualizados = produtosMarcados.map(p => p.id).filter(id => !ignorados.includes(id));
+        const res = await api.post(`/precificacao/produtos-lote?ambiente=${ambiente}`, { codigos: codigosAtualizados });
+        const produtosFresquinhos = (Array.isArray(res.data) ? res.data : []).map(adaptarProdutoDeEntrada);
 
         setProdutos(prevProdutos => prevProdutos.map(p => {
           const atualizado = produtosFresquinhos.find(novo => novo.id === p.id);
@@ -522,8 +535,17 @@ export default function Precificacao({ onLogout, onVoltarMenu }) {
 
     setLoadingAcao(false);
     
+    const avisos = [];
+    if (ignorados.length > 0) {
+      avisos.push(`${ignorados.length} produto(s) NÃO foram remarcados porque o preço, o custo ou o markup ficaria zerado ou inválido (geralmente produto sem custo): ${ignorados.join(', ')}.`);
+    }
     if (erros > 0) {
-      alert(`Processo concluído, mas ${erros} itens tiveram erro. Verifique o console (F12).`);
+      avisos.push(`${erros} produto(s) tiveram erro ao gravar. Verifique o console (F12).`);
+    }
+    if (avisos.length > 0) {
+      // Mantém marcados só os que não foram gravados, para revisar
+      setSelecionados(prev => prev.filter(id => ignorados.includes(id) || errosIds.includes(id)));
+      alert(avisos.join('\n\n'));
     } else {
       setSelecionados([]); 
     }

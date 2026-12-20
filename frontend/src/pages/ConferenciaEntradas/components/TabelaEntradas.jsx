@@ -55,10 +55,10 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                       key={col.chave}
                       className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
                         NUMERICOS.includes(col.tipo) ? 'tabular-nums' : ''
-                      } ${col.chave === 'Fornecedor' ? 'max-w-[280px] truncate' : ''}`}
+                      }`}
                       title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
                     >
-                      {conteudo}
+                      {col.chave === 'Fornecedor' ? <span className="block max-w-[280px] truncate">{conteudo}</span> : conteudo}
                     </td>
                   );
                 })}

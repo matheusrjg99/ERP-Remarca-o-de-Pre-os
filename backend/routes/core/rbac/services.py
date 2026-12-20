@@ -308,6 +308,8 @@ class RBACService:
             usuario=self.usuario_logado,
             endpoint="/rbac/cargos"
         )
+        if isinstance(check_result, dict) and "erro" in check_result:
+            raise Exception(check_result["erro"])
 
         if check_result and len(check_result) > 0:
             raise Exception("Nome do cargo já existe")
@@ -385,6 +387,8 @@ class RBACService:
                 usuario=self.usuario_logado,
                 endpoint="/rbac/cargos"
             )
+            if isinstance(check_result, dict) and "erro" in check_result:
+                raise Exception(check_result["erro"])
 
             if check_result and len(check_result) > 0:
                 raise Exception("Já existe outro cargo com este nome")
@@ -474,6 +478,8 @@ class RBACService:
             usuario=self.usuario_logado,
             endpoint="/rbac/cargos"
         )
+        if isinstance(check_result, dict) and "erro" in check_result:
+            raise Exception(check_result["erro"])
 
         if check_result and check_result[0]["total"] > 0:
             raise Exception(f"Cargo está em uso por {check_result[0]['total']} usuário(s) ativo(s)")
@@ -563,6 +569,8 @@ class RBACService:
             usuario=self.usuario_logado,
             endpoint="/rbac/usuarios"
         )
+        if isinstance(user_check, dict) and "erro" in user_check:
+            raise Exception(user_check["erro"])
 
         if not user_check or len(user_check) == 0:
             raise Exception("Usuário não encontrado")
@@ -627,6 +635,8 @@ class RBACService:
             usuario=self.usuario_logado,
             endpoint="/rbac/usuarios"
         )
+        if isinstance(user_check, dict) and "erro" in user_check:
+            raise Exception(user_check["erro"])
 
         if not user_check or len(user_check) == 0:
             raise Exception("Usuário não encontrado")

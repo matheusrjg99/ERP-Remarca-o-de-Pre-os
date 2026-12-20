@@ -2,6 +2,7 @@
 Serviços para o módulo de Logs do Sistema.
 Contém toda a lógica de negócio e queries SQL relacionadas a logs.
 """
+from fastapi import HTTPException
 from typing import List, Dict, Any, Optional
 from database import executar_query
 
@@ -78,4 +79,6 @@ class LogService:
             endpoint="/api/logs"
         )
         
+        if isinstance(resultado, dict) and "erro" in resultado:
+            raise HTTPException(status_code=503, detail="Banco de dados indisponível. Tente novamente.")
         return resultado if resultado else []

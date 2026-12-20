@@ -3,6 +3,10 @@
  * Módulo puro - sem dependências de React ou serviços externos
  */
 
+// Protege o relatório contra nomes com caracteres de HTML (<, >, &, aspas)
+const escaparHtml = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 /**
  * Exporta os dados do relatório para PDF via window.print
  * Design editorial em preto e branco — profissional, limpo, otimizado para impressão.
@@ -513,7 +517,7 @@ export const exportarParaPDF = (dados, mes, ano, formatarMoeda, percentuais = { 
 
                 return `
                   <tr>
-                    <td class="nome">${item.nome_colaborador}</td>
+                    <td class="nome">${escaparHtml(item.nome_colaborador)}</td>
                     <td class="right">${formatarMoeda(item.salario_base)}</td>
                     <td class="center mono">${ncsFormatado}</td>
                     <td class="right ${temDesconto ? 'desconto' : 'zero'}">${formatarMoeda(desconto)}</td>

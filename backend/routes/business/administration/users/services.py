@@ -2,6 +2,7 @@
 Serviços para o módulo de Gestão de Usuários.
 Contém toda a lógica de negócio e queries SQL relacionadas a usuários.
 """
+from fastapi import HTTPException
 from typing import List, Dict, Any, Optional
 from database import executar_query
 
@@ -32,6 +33,8 @@ class UserService:
             usuario=self.usuario_logado,
             endpoint="/api/usuarios"
         )
+        if isinstance(resultado, dict) and "erro" in resultado:
+            raise HTTPException(status_code=503, detail="Banco de dados indisponível. Tente novamente.")
         return resultado if resultado else []
 
     async def buscar_usuario(self, login: str) -> Optional[Dict[str, Any]]:
@@ -238,6 +241,8 @@ class UserService:
         if not resultado or isinstance(resultado, dict):
             return 0
 
+        if isinstance(resultado, dict) and "erro" in resultado:
+            raise HTTPException(status_code=503, detail="Banco de dados indisponível. Tente novamente.")
         return resultado[0].get("total", 0) if resultado else 0
 
     async def usuario_existe(self, login: str) -> bool:

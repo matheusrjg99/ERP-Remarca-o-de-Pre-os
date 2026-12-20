@@ -1,3 +1,7 @@
-Nothing should be ignored since the only modified file is a source code file (.js) and there are no build artifacts, dependencies, or temporary files in the changes.
 __pycache__/
 *.pyc
+
+# Segredos locais (nunca versionar)
+.env
+backend/.env
+backend/.chave_secreta

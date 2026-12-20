@@ -4,7 +4,7 @@ Apenas endpoints e permissões; regra de negócio em services.py
 """
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 
 from auth.seguranca import requer_permissao
 from .schemas import (
@@ -23,6 +23,7 @@ router = APIRouter(prefix="/conferencia-entradas", tags=["Conferência de Entrad
 
 PERMISSAO = "conferencia_entradas:consultar"
 PERMISSAO_CONFERIR = "conferencia_entradas:conferir"
+NUMORD_MAXIMO = 2_147_483_647  # maior valor de uma coluna INT do SQL Server
 
 
 def _usuario(current_user: dict) -> str:
@@ -57,7 +58,7 @@ async def notas_recentes(
 
 @router.get("/notas/{numord}", response_model=ConferenciaNota)
 async def conferir_nota(
-    numord: int,
+    numord: int = Path(..., ge=1, le=NUMORD_MAXIMO),
     base: Base = Query("real"),
     current_user: dict = Depends(requer_permissao(PERMISSAO)),
 ):
@@ -67,8 +68,8 @@ async def conferir_nota(
 
 @router.post("/notas/{numord}/conferencia", response_model=StatusConferencia, status_code=status.HTTP_201_CREATED)
 async def marcar_conferida(
-    numord: int,
     dados: ConferirRequest,
+    numord: int = Path(..., ge=1, le=NUMORD_MAXIMO),
     base: Base = Query("real"),
     current_user: dict = Depends(requer_permissao(PERMISSAO_CONFERIR)),
 ):
@@ -78,7 +79,7 @@ async def marcar_conferida(
 
 @router.delete("/notas/{numord}/conferencia", status_code=status.HTTP_204_NO_CONTENT)
 async def desmarcar_conferida(
-    numord: int,
+    numord: int = Path(..., ge=1, le=NUMORD_MAXIMO),
     base: Base = Query("real"),
     current_user: dict = Depends(requer_permissao(PERMISSAO_CONFERIR)),
 ):
@@ -90,7 +91,7 @@ async def desmarcar_conferida(
 async def conferencia_para_remarcacao(
     ambiente: Literal["producao", "demo", "treina"] = Query(...),
     numero: Optional[str] = Query(None, max_length=20),
-    numord: Optional[int] = Query(None),
+    numord: Optional[int] = Query(None, ge=1, le=NUMORD_MAXIMO),
     current_user: dict = Depends(requer_permissao("precificacao:consultar", PERMISSAO)),
 ):
     """Quem conferiu a nota consultada na Remarcação (por número da nota ou numord)."""

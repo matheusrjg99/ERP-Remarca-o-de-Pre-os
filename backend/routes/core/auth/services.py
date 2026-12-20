@@ -2,6 +2,8 @@
 Serviços de Autenticação - Lógica de Negócio
 Módulo Core: Responsável pelas regras de autenticação e comunicação com o banco.
 """
+import time
+
 from fastapi import HTTPException, status
 from jose import jwt, JWTError
 
@@ -14,6 +16,35 @@ from auth.seguranca import (
     ALGORITHM
 )
 from .schemas import LoginData, TokenData, UsuarioInfo, UsuarioSistema
+
+
+# Limite de tentativas de login: 10 erros em 15 minutos bloqueiam aquele login por 15 minutos
+_LIMITE_TENTATIVAS = 10
+_JANELA_TENTATIVAS = 15 * 60
+_TENTATIVAS_LOGIN: dict = {}  # login -> lista de instantes das falhas
+
+
+def _falhas_recentes(login: str) -> list:
+    chave = login.strip().lower()
+    agora = time.monotonic()
+    falhas = [t for t in _TENTATIVAS_LOGIN.get(chave, []) if agora - t < _JANELA_TENTATIVAS]
+    if falhas:
+        _TENTATIVAS_LOGIN[chave] = falhas
+    else:
+        _TENTATIVAS_LOGIN.pop(chave, None)
+    return falhas
+
+
+def _conferir_bloqueio(login: str) -> None:
+    if len(_falhas_recentes(login)) >= _LIMITE_TENTATIVAS:
+        raise HTTPException(
+            status_code=429,
+            detail="Muitas tentativas erradas. Aguarde 15 minutos ou peça ao administrador para conferir a senha.",
+        )
+
+
+def _registrar_falha(login: str) -> None:
+    _TENTATIVAS_LOGIN.setdefault(login.strip().lower(), []).append(time.monotonic())
 
 
 class AuthService:
@@ -42,13 +73,16 @@ class AuthService:
             endpoint="/auth/login"
         )
         
-        if not resultado or not isinstance(resultado, list):
-            raise HTTPException(status_code=401, detail="Usuário não encontrado")
-        
-        usuario_db = resultado[0]
-        
-        if not verificar_senha(dados.senha, usuario_db["senha_hash"]):
-            raise HTTPException(status_code=401, detail="Senha incorreta")
+        if isinstance(resultado, dict) and "erro" in resultado:
+            raise HTTPException(status_code=503, detail="Banco de dados indisponível. Tente novamente em instantes.")
+
+        _conferir_bloqueio(dados.login)
+        usuario_db = resultado[0] if resultado else None
+        if not usuario_db or not verificar_senha(dados.senha, usuario_db["senha_hash"]):
+            _registrar_falha(dados.login)
+            # Mesma mensagem nos dois casos: não revela quais logins existem
+            raise HTTPException(status_code=401, detail="Usuário ou senha incorretos")
+        _TENTATIVAS_LOGIN.pop(dados.login.strip().lower(), None)
         
         # Buscar permissões do usuário baseado no cargo
         permissoes = await obter_permissoes_usuario(usuario_db["login"])

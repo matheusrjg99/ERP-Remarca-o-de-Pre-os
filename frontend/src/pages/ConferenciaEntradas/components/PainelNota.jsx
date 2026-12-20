@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Search, Settings2, FileText, Tags } from 'lucide-react';
 import {
   formatarValor, LIMITE_DIF_MKP, custoSubiu,
@@ -27,6 +27,8 @@ export default function PainelNota({
   const { resumo, itens, numord, status_conferencia: status } = conferencia;
   const [filtro, setFiltro] = useState('todos');
   const [texto, setTexto] = useState('');
+  // A digitação responde na hora; a tabela (que pode ter milhares de linhas) acompanha logo depois
+  const textoAdiado = useDeferredValue(texto);
   const [selecionados, setSelecionados] = useState(() => new Set());
 
   const FILTROS = useMemo(() => filtros(limiteAumento), [limiteAumento]);
@@ -37,13 +39,13 @@ export default function PainelNota({
 
   const visiveis = useMemo(() => {
     const teste = FILTROS.find((f) => f.id === filtro).teste;
-    const t = texto.trim().toLowerCase();
+    const t = textoAdiado.trim().toLowerCase();
     return itens.filter(
       (i) =>
         teste(i) &&
         (!t || String(i.COD).toLowerCase().includes(t) || String(i.DESCRICAO || '').toLowerCase().includes(t)),
     );
-  }, [itens, filtro, texto, FILTROS]);
+  }, [itens, filtro, textoAdiado, FILTROS]);
 
   // Markup médio da nota: venda total sobre custo total
   const markupMedio = resumo.custo_total ? (resumo.venda_total / resumo.custo_total - 1) * 100 : null;

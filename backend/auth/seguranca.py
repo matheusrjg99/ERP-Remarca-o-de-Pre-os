@@ -7,8 +7,56 @@ from fastapi.security import OAuth2PasswordBearer
 from typing import List, Optional
 import logging
 
+import os
+import secrets
+import time
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # sem python-dotenv: vale só o ambiente do sistema
+    load_dotenv = None
+
+_PASTA_BACKEND = Path(__file__).resolve().parent.parent
+_ARQUIVO_CHAVE = _PASTA_BACKEND / ".chave_secreta"
+# Valores que já foram publicados no repositório: nunca servem como chave
+_CHAVES_PUBLICAS = {
+    "",
+    "chave_secreta_provisoria_mudar_depois",
+    "sua_chave_secreta_muito_segura_aqui",
+}
+
+
+def _carregar_chave_secreta() -> str:
+    """
+    Chave que assina os acessos (JWT). Ordem:
+    1. SECRET_KEY do .env ou do ambiente, se não for um valor de exemplo;
+    2. arquivo backend/.chave_secreta (criado sozinho na primeira vez, fora do git).
+    Assim o sistema sobe sem configuração e a chave não fica no código.
+    """
+    if load_dotenv:
+        load_dotenv(_PASTA_BACKEND / ".env")
+    chave = os.getenv("SECRET_KEY", "").strip()
+    if chave not in _CHAVES_PUBLICAS:
+        return chave
+    try:
+        # Criação exclusiva: com vários processos subindo juntos, só um grava
+        fd = os.open(_ARQUIVO_CHAVE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as arquivo:
+            arquivo.write(secrets.token_urlsafe(48))
+    except FileExistsError:
+        pass
+    except OSError as erro:
+        logging.warning(f"Não foi possível gravar {_ARQUIVO_CHAVE} ({erro}); chave válida até reiniciar.")
+        return secrets.token_urlsafe(48)
+    chave = _ARQUIVO_CHAVE.read_text().strip()
+    if len(chave) < 32:
+        raise RuntimeError(f"Arquivo {_ARQUIVO_CHAVE} inválido: apague-o para gerar outro.")
+    return chave
+
+
 # Configurações de Segurança
-SECRET_KEY = "chave_secreta_provisoria_mudar_depois"
+SECRET_KEY = _carregar_chave_secreta()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 1440
 
@@ -158,6 +206,32 @@ def requer_permissao(*permissoes_necessarias: str):
     return verificar
 
 
+_CACHE_USUARIO_ATIVO: dict = {}  # login -> (ativo, instante da consulta)
+_VALIDADE_CACHE_ATIVO = 60  # segundos
+
+
+async def _usuario_ativo(login: str) -> bool:
+    """Confere no banco se o login ainda está ativo (resultado guardado por 1 minuto).
+    Se o banco não responder, não derruba quem já entrou."""
+    agora = time.monotonic()
+    guardado = _CACHE_USUARIO_ATIVO.get(login)
+    if guardado and agora - guardado[1] < _VALIDADE_CACHE_ATIVO:
+        return guardado[0]
+    from database import executar_query
+    resultado = await executar_query(
+        banco="Bddemo",
+        query="SELECT ativo FROM API_USUARIOS WHERE login = ?",
+        params=(login,),
+        usuario="SISTEMA",
+        endpoint="/auth/verificacao",
+    )
+    if not isinstance(resultado, list):
+        return True
+    ativo = bool(resultado and resultado[0].get("ativo"))
+    _CACHE_USUARIO_ATIVO[login] = (ativo, agora)
+    return ativo
+
+
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
     """
     Dependência do FastAPI para injetar o usuário atual nas rotas.
@@ -195,6 +269,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
         logging.error("[DEBUG TOKEN] JWTError ao decodificar token")
         raise credentials_exception
     
+    # Usuário desativado perde o acesso em até 1 minuto, sem esperar o acesso expirar
+    if not await _usuario_ativo(str(usuario_id)):
+        raise credentials_exception
+
     # LOG: Dados retornados
     user_data = {
         "usuario_id": payload.get("sub"),

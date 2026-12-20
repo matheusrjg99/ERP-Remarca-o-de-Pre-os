@@ -5,7 +5,7 @@ Contém a lógica de negócios e acesso ao banco de dados.
 from typing import List, Dict, Any, Optional
 from fastapi import HTTPException
 
-from database import executar_query
+from database import executar_query as _executar_query_bruta
 from sql_repo import Scripts
 
 
@@ -16,6 +16,38 @@ AMBIENTES = {
 }
 
 QUERIES = Scripts.query
+
+# O SQL Server aceita até 2100 parâmetros por comando; os códigos vão em lotes menores
+_TAMANHO_LOTE_CODIGOS = 1000
+
+
+async def executar_query(**kwargs):
+    """Executa a consulta; se o banco falhar, responde erro em vez de devolver
+    a mensagem como se fosse dado (antes a tela mostrava uma linha vazia)."""
+    dados = await _executar_query_bruta(**kwargs)
+    if isinstance(dados, dict) and "erro" in dados:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o banco de dados agora. Tente novamente.",
+        )
+    return dados
+
+
+async def _consultar_codigos(db_name: str, codigos: List[str], endpoint: str) -> List[Dict[str, Any]]:
+    """Busca produtos por código passando cada código como parâmetro (nunca colado no SQL)."""
+    resultado: List[Dict[str, Any]] = []
+    for inicio in range(0, len(codigos), _TAMANHO_LOTE_CODIGOS):
+        lote = codigos[inicio:inicio + _TAMANHO_LOTE_CODIGOS]
+        query = QUERIES['consulta_codigo'].format(codigos=",".join("?" * len(lote)))
+        dados = await executar_query(
+            banco=db_name,
+            query=query,
+            params=tuple(lote),
+            usuario="SISTEMA",
+            endpoint=endpoint,
+        )
+        resultado.extend(dados or [])
+    return resultado
 
 
 class QueriesService:
@@ -70,18 +102,8 @@ class QueriesService:
             if not codigos:
                 raise HTTPException(status_code=400, detail="Lista de códigos inválida.")
             
-            codigos_formatados = ",".join(f"'{c}'" for c in codigos)
-            query_base = QUERIES['consulta_codigo']
-            query = query_base.format(codigos=codigos_formatados)
-            
-            dados = await executar_query(
-                banco=db_name, 
-                query=query, 
-                params=(), 
-                usuario="SISTEMA", 
-                endpoint="/precificacao/produto/multiplos"
-            )
-            return {"action": "found", "data": dados or []}
+            dados = await _consultar_codigos(db_name, codigos, "/precificacao/produto/multiplos")
+            return {"action": "found", "data": dados}
 
         # 3. Nota Fiscal (Digitou o número de documento)
         elif len(registro) >= 6 and registro.isdigit():
@@ -115,15 +137,8 @@ class QueriesService:
 
         # 4. Código Individual
         else:
-            registro_formatado = str(registro).zfill(5)
-            query = QUERIES['consulta_codigo'].format(codigos=f"'{registro_formatado}'")
-            dados = await executar_query(
-                banco=db_name, 
-                query=query, 
-                params=(), 
-                usuario="SISTEMA", 
-                endpoint=f"/precificacao/produto/{registro}"
-            )
+            registro_formatado = str(registro).strip().zfill(5)
+            dados = await _consultar_codigos(db_name, [registro_formatado], f"/precificacao/produto/{registro}")
             
             if not dados:
                 raise HTTPException(status_code=404, detail="Nenhum registro encontrado para esta busca.")
@@ -143,18 +158,8 @@ class QueriesService:
         if not db_name:
             raise HTTPException(status_code=400, detail="Ambiente inválido")
         
-        codigos_formatados = ",".join(f"'{str(c).strip()}'" for c in codigos)
-        query = Scripts.query['consulta_codigo'].format(codigos=codigos_formatados)
-            
-        dados = await executar_query(
-            banco=db_name, 
-            query=query, 
-            params=(), 
-            usuario="SISTEMA", 
-            endpoint="/precificacao/produtos-lote"
-        )
-        
-        return dados or []
+        codigos_limpos = [str(c).strip() for c in codigos if str(c).strip()]
+        return await _consultar_codigos(db_name, codigos_limpos, "/precificacao/produtos-lote")
 
     @staticmethod
     async def listar_classificacoes(ambiente: str) -> List[Dict[str, Any]]:

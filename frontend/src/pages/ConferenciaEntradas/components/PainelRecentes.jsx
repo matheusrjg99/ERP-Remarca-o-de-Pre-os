@@ -21,7 +21,7 @@ function CelulaRecente({ nota: n, coluna }) {
       // A chave da nota: separa notas diferentes com o mesmo número
       return <td className="px-3 py-2 font-mono text-zinc-500">{n.numord}</td>;
     case 'fornecedor':
-      return <td className="px-3 py-2 max-w-[320px] truncate" title={n.fornecedor}>{n.fornecedor || '—'}</td>;
+      return <td className="px-3 py-2" title={n.fornecedor}><span className="block max-w-[320px] truncate">{n.fornecedor || '—'}</span></td>;
     case 'itens_abaixo_markup':
       return (
         <td className={`px-3 py-2 text-right tabular-nums ${n.itens_abaixo_markup ? 'text-rose-400 font-medium' : 'text-zinc-600'}`}>

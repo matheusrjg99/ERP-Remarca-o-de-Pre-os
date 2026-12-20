@@ -109,11 +109,13 @@ function TabelaCompleta({ linhas, colunas, chave, melhor }) {
                 <td
                   key={col.chave}
                   className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
-                    col.chave === 'fornecedor' ? 'max-w-[260px] truncate' : 'whitespace-nowrap'
+                    col.chave === 'fornecedor' ? '' : 'whitespace-nowrap'
                   } ${col.chave === chave && eMelhor ? 'text-emerald-400 font-medium' : ''}`}
                   title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
                 >
-                  {formatarValor(f[col.chave], col.tipo)}
+                  {col.chave === 'fornecedor'
+                    ? <span className="block max-w-[260px] truncate">{formatarValor(f[col.chave], col.tipo)}</span>
+                    : formatarValor(f[col.chave], col.tipo)}
                 </td>
               ))}
             </tr>

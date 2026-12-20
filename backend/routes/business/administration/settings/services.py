@@ -5,6 +5,8 @@ Contém toda a lógica de negócio e queries SQL relacionadas a preferências.
 import json
 import logging
 from typing import Dict, Any, Optional
+
+from fastapi import HTTPException
 from database import executar_query
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,11 @@ class SettingsService:
             )
             
             logger.debug(f"Resultado da query: {resultado}")
-            
+
+            if isinstance(resultado, dict) and "erro" in resultado:
+                # Falha do banco não é "sem preferências": a tela usa a cópia local
+                raise HTTPException(status_code=503, detail="Preferências indisponíveis no momento.")
+
             if resultado and resultado[0].get("preferencias_json"):
                 preferencias = json.loads(resultado[0]["preferencias_json"])
                 logger.info(f"Preferências encontradas para {self.usuario_logado}")
@@ -60,6 +66,8 @@ class SettingsService:
                 f"{self.usuario_logado}: {str(e)}"
             )
             return {}
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(
                 f"Erro ao obter preferências do usuário {self.usuario_logado}: {str(e)}"

@@ -279,6 +279,8 @@ class ConferenciaService:
         # comparando por unidade de estoque (lista / fator de conversão)
         for i in itens:
             i["VAR_LISTA"] = _variacao_pct(i.get("RS_LISTA_UN"), i.get("RS_LISTA_ANT"))
+            # Custo na nota sobre o da compra anterior (mesma regra do histórico do produto)
+            i["VAR_CUSTO"] = _variacao_pct(i.get("RS_CUSTO_NOTA"), i.get("RS_CUSTO_NOTA_ANT"))
         primeiro = itens[0] if itens else {}
         resumo = {
             "nota": str(primeiro["nota"]) if primeiro.get("nota") is not None else None,

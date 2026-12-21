@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo, dicaIcms } from '../utils/colunas';
+import {
+  formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo, dicaIcms, custoDaLista, DICA_CUSTO_DA_LISTA,
+} from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
 import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
@@ -55,6 +57,8 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                         {e.nota} <ExternalLink size={11} className="opacity-60" />
                       </button>
                     );
+                  else if (col.chave === 'RS_CUSTO_NOTA' && custoDaLista(e))
+                    conteudo = <span className="text-amber-300/90" title={DICA_CUSTO_DA_LISTA}>{formatarValor(e[col.chave], col.tipo)}*</span>;
                   else conteudo = formatarValor(e[col.chave], col.tipo, e);
                   return (
                     <td

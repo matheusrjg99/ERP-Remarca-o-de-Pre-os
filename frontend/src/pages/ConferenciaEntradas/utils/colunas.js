@@ -13,10 +13,12 @@ export const COLUNAS = [
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   // Custo do produto por unidade de estoque (produtocad.precocomp), o mesmo "P. Custo" da Remarcação
   { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
-  // Custo gravado na nota no momento da entrada (ITNFENTCAD.custven)
+  // Custo gravado na nota no momento da entrada (ITNFENTCAD.custven); zerado -> preço de lista por unidade
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', largura: 115, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
+  // Custo na nota sobre o da compra anterior do mesmo produto
+  { chave: 'VAR_CUSTO', rotulo: 'Var. custo', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'icms' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
@@ -120,6 +122,10 @@ export function formatarValor(valor, tipo, linha) {
 /** Nos cartões de resumo, valores em reais mantêm o "R$" (na tabela, não) */
 export const valorDoCartao = (valor, tipo) =>
   tipo === 'moeda' && valor !== null && valor !== undefined && valor !== '' ? formatarMoeda(valor) : formatarValor(valor, tipo);
+
+// Custo da nota que estava zerado e foi trocado pelo preço de lista (por unidade de estoque)
+export const DICA_CUSTO_DA_LISTA = 'Custo zerado na nota: usado o preço de lista (÷ conversão)';
+export const custoDaLista = (linha) => Number(linha?.CUSTO_NOTA_DA_LISTA) === 1;
 
 /**
  * A ÚNICA regra de cor da linha é a disponibilidade configurada pelo usuário.

@@ -4,6 +4,7 @@ import React, {
 import { CheckCircle2, Circle, TrendingUp } from 'lucide-react';
 import {
   formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu, chaveItem, corDoTipo, dicaIcms,
+  custoDaLista, DICA_CUSTO_DA_LISTA,
 } from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
 import { PROPS_ROLAGEM } from '../utils/recolher';
@@ -77,6 +78,8 @@ function renderizar(item, col, { cores, limiteAumento, podeAbrir, aoAbrir }) {
         <span className="truncate">{formatarValor(valor, col.tipo)}</span>
       </span>
     );
+  if (col.chave === 'RS_CUSTO_NOTA' && custoDaLista(item))
+    return <span className="text-amber-300/90" title={DICA_CUSTO_DA_LISTA}>{formatarValor(valor, col.tipo)}*</span>;
   return formatarValor(valor, col.tipo, item);
 }
 

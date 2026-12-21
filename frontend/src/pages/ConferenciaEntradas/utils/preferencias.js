@@ -19,8 +19,9 @@ const AJUSTES_COLUNAS = [
   { chave: 'RS_LISTA_UN', depoisDe: 'RS_LISTA', versao: 2 },
   { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
   { chave: 'RS_CUSTO_NOTA', depoisDe: 'RS_CUSTO', versao: 4 },
+  { chave: 'VAR_CUSTO', depoisDe: 'VAR_LISTA', versao: 8 },
 ];
-export const VERSAO_COLUNAS = 7;
+export const VERSAO_COLUNAS = 8;
 
 // v5: colunas de custo na comparação de fornecedores, antes das de lista
 const CUSTO_FORNECEDORES = ['ultimo_custo', 'menor_custo', 'media_custo'];

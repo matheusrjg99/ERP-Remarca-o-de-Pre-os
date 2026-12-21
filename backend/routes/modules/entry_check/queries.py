@@ -15,6 +15,10 @@ preço sugerido são idênticos nos dois modos.
 # Preço de lista por unidade de estoque; faconv nulo ou zero conta como 1
 _LISTA_UN = "({t}.preco / ISNULL(NULLIF({t}.faconv, 0), 1))"
 
+# Custo na nota (ITNFENTCAD.custven). Algumas notas entram de outro jeito e ficam com custo
+# zerado: nesse caso vale o preço de lista (por unidade de estoque, como o custo).
+_CUSTO_NOTA = "(CASE WHEN ISNULL({t}.custven, 0) = 0 THEN " + _LISTA_UN + " ELSE {t}.custven END)"
+
 _SELECT_ITENS = """
     SELECT {top}{extra_colunas}
         a.numord AS numord,
@@ -44,8 +48,10 @@ _SELECT_ITENS = """
         a.valoripi AS valoripi,
 
         CAST(b.precocomp AS DECIMAL(18,4)) AS RS_CUSTO,
-        -- Custo do produto gravado na nota, no momento da entrada (ITNFENTCAD.custven)
-        CAST(a.custven AS DECIMAL(18,4)) AS RS_CUSTO_NOTA,
+        -- Custo do produto gravado na nota (ITNFENTCAD.custven); zerado -> preço de lista por unidade
+        CAST({custo_nota} AS DECIMAL(18,4)) AS RS_CUSTO_NOTA,
+        -- 1 quando o custo da nota estava zerado e foi usado o preço de lista
+        CASE WHEN ISNULL(a.custven, 0) = 0 THEN 1 ELSE 0 END AS CUSTO_NOTA_DA_LISTA,
         CAST(b.precoven AS DECIMAL(18,4)) AS RS_VEN_REAL,
 
         CAST(CASE WHEN b.margemluc = 0 THEN 0 ELSE (b.margemluc/(100-b.margemluc))*100 END AS DECIMAL(18,2)) AS MKP,
@@ -88,12 +94,12 @@ _SELECT_ITENS = """
         ORDER BY PR.criadoem DESC
     ) frete
     {extra_apply}
-""".replace("{lista_un}", _LISTA_UN.format(t="a"))
+""".replace("{lista_un}", _LISTA_UN.format(t="a")).replace("{custo_nota}", _CUSTO_NOTA.format(t="a"))
 
 # Entrada anterior do mesmo produto (antes desta nota), ignorando devoluções
 _APPLY_ENTRADA_ANTERIOR = """
     OUTER APPLY (
-        SELECT TOP 1 {lista_un_ant} AS preco, CONVERT(varchar, nf2.dtcheg, 23) AS data
+        SELECT TOP 1 {lista_un_ant} AS preco, {custo_ant} AS custo, CONVERT(varchar, nf2.dtcheg, 23) AS data
         FROM ITNFENTCAD a2
         INNER JOIN NFENTRACAD nf2 ON a2.numord = nf2.numord
         WHERE a2.codpro = a.codpro
@@ -102,7 +108,7 @@ _APPLY_ENTRADA_ANTERIOR = """
           AND ISNULL(a2.serie, '') NOT LIKE '%dv%'
         ORDER BY nf2.dtcheg DESC, a2.numord DESC
     ) ant
-""".replace("{lista_un_ant}", _LISTA_UN.format(t="a2"))
+""".replace("{lista_un_ant}", _LISTA_UN.format(t="a2")).replace("{custo_ant}", _CUSTO_NOTA.format(t="a2"))
 
 # Diferença entre markup real e cadastrado (mesma fórmula das colunas MKP_REAL - MKP)
 _DIF_MKP = """
@@ -130,6 +136,7 @@ QUERIES = {
         top="",
         extra_colunas="""
         CAST(ant.preco AS DECIMAL(18,4)) AS RS_LISTA_ANT,
+        CAST(ant.custo AS DECIMAL(18,4)) AS RS_CUSTO_NOTA_ANT,
         ant.data AS DATA_LISTA_ANT,""",
         extra_apply=_APPLY_ENTRADA_ANTERIOR,
     ) + """

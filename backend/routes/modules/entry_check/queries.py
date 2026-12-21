@@ -35,6 +35,9 @@ _SELECT_ITENS = """
             ISNULL(icms.VALOR, a.valsubstri / NULLIF(a.quant, 0))
             AS DECIMAL(18,2)
         ) AS ICMS,
+        -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+        CASE WHEN icms.VALOR IS NOT NULL THEN 'pct'
+             WHEN a.valsubstri / NULLIF(a.quant, 0) IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
 
         CAST(ISNULL(frete.VALOR, 0) AS DECIMAL(18,2)) AS FRETE,
 

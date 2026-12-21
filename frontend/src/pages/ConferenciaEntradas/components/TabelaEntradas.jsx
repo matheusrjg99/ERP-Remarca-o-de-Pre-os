@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo } from '../utils/colunas';
+import { formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo, dicaIcms } from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
 import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 
-const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo'];
+const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo', 'icms'];
 
 export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteAumento = 0, cores = {} }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
@@ -55,14 +55,14 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                         {e.nota} <ExternalLink size={11} className="opacity-60" />
                       </button>
                     );
-                  else conteudo = formatarValor(e[col.chave], col.tipo);
+                  else conteudo = formatarValor(e[col.chave], col.tipo, e);
                   return (
                     <td
                       key={col.chave}
                       className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
                         NUMERICOS.includes(col.tipo) ? 'tabular-nums' : ''
                       } ${corDoTipo[col.tipo] || ''}`}
-                      title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
+                      title={col.chave === 'Fornecedor' ? e.Fornecedor : col.tipo === 'icms' ? dicaIcms(e) : undefined}
                     >
                       <ConteudoLimitado chave={col.chave} larguras={larguras}>{conteudo}</ConteudoLimitado>
                     </td>

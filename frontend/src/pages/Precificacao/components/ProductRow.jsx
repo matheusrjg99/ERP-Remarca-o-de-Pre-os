@@ -106,6 +106,17 @@ const ProductRow = memo(function ProductRow({ produto, colunas, isSelected, onTo
           
           case 'percent':
           case 'percent-1': 
+            // ICMS: alíquota (%) ou, sem pesquisa, ICMS-ST da nota em R$ por unidade
+            if (col.key === 'icms' && produto.icmsTipo !== 'pct') {
+              return <td
+                key={col.key}
+                style={customStyle}
+                className={`${baseCellClass} tabular-nums ${!activeText && 'text-zinc-400'}`}
+                title={produto.icmsTipo === 'valor' ? 'ICMS-ST da nota, em reais por unidade (sem alíquota na pesquisa)' : 'Sem ICMS'}
+              >
+                {produto.icmsTipo === 'valor' ? formatNum(val) : '-'}
+              </td>;
+            }
             return <td key={col.key} style={customStyle} className={`${baseCellClass} tabular-nums ${!activeText && 'text-zinc-400'}`}>
               {formatNum(val, 1)}%
             </td>;

@@ -17,7 +17,7 @@ export const COLUNAS = [
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', largura: 115, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
-  { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'pct' },
+  { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'icms' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_VEN_REAL', rotulo: 'Venda', largura: 105, alinhamento: 'right', tipo: 'moeda' },
@@ -82,9 +82,22 @@ export const formatarPercentual = (valor) => `${umaCasa.format(paraNumero(valor)
 /** Diferença com sinal, como na Remarcação: +2,5% / -1,0% */
 export const formatarDiferenca = (valor) => `${paraNumero(valor) > 0 ? '+' : ''}${formatarPercentual(valor)}`;
 
-export function formatarValor(valor, tipo) {
+/**
+ * ICMS tem duas origens (a consulta escolhe com ISNULL): a alíquota da pesquisa, em %,
+ * ou, sem pesquisa, o ICMS-ST da nota em R$ por unidade (valsubstri ÷ quant).
+ * ICMS_TIPO diz qual veio: 'pct' ou 'valor'.
+ */
+export const icmsEmValor = (linha) => linha?.ICMS_TIPO === 'valor';
+export const dicaIcms = (linha) =>
+  linha?.ICMS_TIPO === 'valor'
+    ? 'ICMS-ST da nota, em reais por unidade (sem alíquota na pesquisa)'
+    : linha?.ICMS_TIPO === 'pct' ? 'Alíquota de ICMS da pesquisa' : undefined;
+
+export function formatarValor(valor, tipo, linha) {
   if (valor === null || valor === undefined || valor === '') return '—';
   switch (tipo) {
+    case 'icms':
+      return icmsEmValor(linha) ? duasCasas.format(paraNumero(valor)) : formatarPercentual(valor);
     case 'moeda':
       return duasCasas.format(paraNumero(valor));
     case 'pct':
@@ -136,7 +149,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', alinhamento: 'right', tipo: 'moeda' },
   // Variação do custo na nota sobre a entrada anterior
   { chave: 'VAR_CUSTO', rotulo: 'Var. custo', alinhamento: 'right', tipo: 'pct_custo' },
-  { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'pct' },
+  { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'icms' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'CONVER', rotulo: 'Conv.', alinhamento: 'right', tipo: 'num' },
@@ -225,6 +238,7 @@ export const corDoTipo = {
   num: 'text-zinc-400',
   inteiro: 'text-zinc-400',
   pct: 'text-zinc-400',
+  icms: 'text-zinc-400',
 };
 
 export const alinhar = { left: 'text-left', center: 'text-center', right: 'text-right' };

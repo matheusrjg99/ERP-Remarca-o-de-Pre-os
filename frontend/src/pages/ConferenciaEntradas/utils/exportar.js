@@ -10,7 +10,7 @@ const escaparHtml = (v) =>
 /** Valor para planilha: números com vírgula decimal, sem símbolo de moeda */
 function valorCsv(valor, tipo) {
   if (valor === null || valor === undefined || valor === '') return '';
-  if (['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'].includes(tipo)) {
+  if (['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo', 'icms'].includes(tipo)) {
     const n = Number(valor);
     return Number.isFinite(n) ? n.toFixed(tipo === 'inteiro' ? 0 : 2).replace('.', ',') : '';
   }
@@ -93,8 +93,8 @@ ${resumo.length ? `<section class="resumo">${resumo.map((r) => `<div><span>${esc
       (l) =>
         `<tr>${colunas
           .map((c) => {
-            const num = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'].includes(c.tipo);
-            return `<td class="${num ? 'num' : ''}" style="text-align:${alinhar(c)}">${escaparHtml(formatarValor(l[c.chave], c.tipo === 'status' ? 'texto' : c.tipo))}</td>`;
+            const num = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo', 'icms'].includes(c.tipo);
+            return `<td class="${num ? 'num' : ''}" style="text-align:${alinhar(c)}">${escaparHtml(formatarValor(l[c.chave], c.tipo === 'status' ? 'texto' : c.tipo, l))}</td>`;
           })
           .join('')}</tr>`,
     )

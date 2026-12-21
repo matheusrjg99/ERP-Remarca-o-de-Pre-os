@@ -115,6 +115,9 @@ class Scripts:
             
             -- ICMS (prioriza pesquisa, fallback para nota)
             CAST(COALESCE(icms.icms_valor, nr.valor_calculado, 0) AS DECIMAL(18,2)) AS ICMS,
+            -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+            CASE WHEN icms.icms_valor IS NOT NULL THEN 'pct'
+                 WHEN nr.valor_calculado IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
             
             -- FRETE
             CAST(ISNULL(fr.frete_valor, 0) AS DECIMAL(18,2)) AS FRETE,
@@ -160,6 +163,15 @@ class Scripts:
                     a.valsubstri / NULLIF(a.quant, 0)
                 ) AS DECIMAL(18,2)
             ) AS ICMS,
+            -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+            CASE WHEN EXISTS (
+                    SELECT 1 FROM PESQUISA_R PR
+                    INNER JOIN COMPOSICAO_R CR ON PR.oid = CR.RPESQUISA
+                    WHERE PR.CODIGOEXTERNO = a.codpro
+                    AND CR.RTIPOPESQUISA = '3035525'
+                    AND PR.numord = a.numord
+                    AND CR.VALOR IS NOT NULL) THEN 'pct'
+                 WHEN a.valsubstri / NULLIF(a.quant, 0) IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
             
             -- FRETE
             CAST(
@@ -365,6 +377,9 @@ class Scripts:
         r.UND,
         CAST(ISNULL(r.P_LISTA, 0) AS DECIMAL(18,2)) AS P_LISTA,
         CAST(ISNULL(icms.icms_valor, NMR.valor_calculado) AS DECIMAL(18,2)) AS ICMS,
+        -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+        CASE WHEN icms.icms_valor IS NOT NULL THEN 'pct'
+             WHEN NMR.valor_calculado IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
         CAST(ISNULL((
             SELECT TOP 1 CR.VALOR 
             FROM PESQUISA_R PR

@@ -12,6 +12,8 @@ export const adaptarProdutoDeEntrada = (p) => {
     unidade: p.UND || '-',
     lista: toFloat(p.P_LISTA || p.RS_LISTA),
     icms: toFloat(p.ICMS),
+    // Origem do ICMS: 'pct' (alíquota da pesquisa) ou 'valor' (ICMS-ST da nota, R$ por unidade); null = sem ICMS
+    icmsTipo: p.ICMS_TIPO === undefined ? 'pct' : p.ICMS_TIPO,
     valoripi: toFloat(p.valoripi || p.VALORIPI),
     frete: toFloat(p.FRETE),
     custo: toFloat(p.P_CUSTO || p.RS_CUSTO),

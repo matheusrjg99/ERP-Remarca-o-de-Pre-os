@@ -12,7 +12,7 @@ export const COLUNAS = [
   // Lista ÷ fator de conversão: preço por unidade de estoque, comparável entre notas
   { chave: 'RS_LISTA_UN', rotulo: 'Lista ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   // Custo do produto por unidade de estoque (produtocad.precocomp), o mesmo "P. Custo" da Remarcação
-  { chave: 'RS_CUSTO', rotulo: 'Custo', largura: 105, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_CUSTO', rotulo: 'Custo atual', largura: 105, alinhamento: 'right', tipo: 'moeda' },
   // Custo gravado na nota no momento da entrada (ITNFENTCAD.custven); zerado -> preço de lista por unidade
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', largura: 115, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
@@ -22,7 +22,7 @@ export const COLUNAS = [
   { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'icms' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
-  { chave: 'RS_VEN_REAL', rotulo: 'Venda', largura: 105, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'RS_VEN_REAL', rotulo: 'Venda atual', largura: 105, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'MKP', rotulo: 'MKP', largura: 85, alinhamento: 'right', tipo: 'pct' },
   { chave: 'MKP_REAL', rotulo: 'MKP Real', largura: 95, alinhamento: 'right', tipo: 'pct' },
   { chave: 'DIF_MKP', rotulo: 'Dif. MKP', largura: 100, alinhamento: 'right', tipo: 'pct_diff' },
@@ -128,8 +128,8 @@ export const DICA_CUSTO_DA_LISTA = 'Custo zerado na nota: usado o preço de list
 export const custoDaLista = (linha) => Number(linha?.CUSTO_NOTA_DA_LISTA) === 1;
 
 /**
- * A ÚNICA regra de cor da linha é a disponibilidade configurada pelo usuário.
- * Retorna a cor (hex) ou '' para zebra normal.
+ * Cor configurada pelo usuário para a disponibilidade do item (usada na etiqueta da coluna).
+ * Retorna a cor (hex) ou '' sem cor.
  */
 export function corDaLinha(item, cores) {
   const disp = String(item?.disponibilidade || '').toLowerCase().trim();

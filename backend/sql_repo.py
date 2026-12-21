@@ -72,7 +72,9 @@ class Scripts:
             SELECT 
                 r.codpro,
                 CR.VALOR AS icms_valor,
-                NMR.NUMORD
+                NMR.NUMORD,
+                -- Garante um valor só por produto (a pesquisa pode ter mais de um registro do tipo)
+                ROW_NUMBER() OVER (PARTITION BY r.codpro ORDER BY CR.RTIPOPESQUISA) AS ordem
             FROM produtos_calculados r
             CROSS APPLY (
                 SELECT TOP 1 *
@@ -90,7 +92,9 @@ class Scripts:
             SELECT 
                 r.codpro,
                 CR.VALOR AS frete_valor,
-                NMR.NUMORD
+                NMR.NUMORD,
+                -- Frete tem dois tipos (2796133 e 2796136): um valor só por produto, para não duplicar a linha
+                ROW_NUMBER() OVER (PARTITION BY r.codpro ORDER BY CR.RTIPOPESQUISA) AS ordem
             FROM produtos_calculados r
             CROSS APPLY (
                 SELECT TOP 1 *
@@ -136,8 +140,8 @@ class Scripts:
 
         FROM produtos_calculados r
         LEFT JOIN NotaMaisRecente nr ON r.codpro = nr.codpro
-        LEFT JOIN ICMSMaisRecente icms ON r.codpro = icms.codpro AND icms.NUMORD = nr.NUMORD
-        LEFT JOIN FreteMaisRecente fr ON r.codpro = fr.codpro AND fr.NUMORD = nr.NUMORD;
+        LEFT JOIN ICMSMaisRecente icms ON r.codpro = icms.codpro AND icms.NUMORD = nr.NUMORD AND icms.ordem = 1
+        LEFT JOIN FreteMaisRecente fr ON r.codpro = fr.codpro AND fr.NUMORD = nr.NUMORD AND fr.ordem = 1;
         """,
 
         'consulta_nota': """
@@ -359,7 +363,8 @@ class Scripts:
         SELECT 
             r.COD,
             COMPOSICAO_R.VALOR AS icms_valor,
-            NMR.NUMORD
+            NMR.NUMORD,
+            ROW_NUMBER() OVER (PARTITION BY r.COD ORDER BY COMPOSICAO_R.RTIPOPESQUISA) AS ordem
         FROM produtos_com_divergencia r
         CROSS APPLY (
             SELECT TOP 1 *
@@ -390,8 +395,8 @@ class Scripts:
             INNER JOIN COMPOSICAO_R CR ON PR.oid = CR.RPESQUISA
             WHERE PR.CODIGOEXTERNO = r.COD
             AND CR.RTIPOPESQUISA IN ('2796133', '2796136')
-            AND PR.oid = NMR.NUMORD  -- CORRIGIDO: RPESQUISA -> oid
-            ORDER BY PR.oid DESC
+            AND PR.numord = NMR.NUMORD  -- pesquisa da nota mais recente (antes comparava PR.oid com o numord e nunca achava)
+            ORDER BY PR.criadoem DESC
         ), 0) AS DECIMAL(18,2)) AS FRETE,
         nmr.valoripi,
         CAST(r.P_CUSTO AS DECIMAL(18,4)) AS P_CUSTO,
@@ -403,7 +408,7 @@ class Scripts:
         CAST(r.CONV AS DECIMAL(18,2)) AS CONVER
     FROM produtos_com_divergencia r
     LEFT JOIN NotaMaisRecente NMR ON r.COD = NMR.codpro
-    LEFT JOIN ICMSMaisRecente icms ON r.COD = icms.COD AND icms.NUMORD = NMR.NUMORD
+    LEFT JOIN ICMSMaisRecente icms ON r.COD = icms.COD AND icms.NUMORD = NMR.NUMORD AND icms.ordem = 1
     ORDER BY DIF_MKP DESC;
     """,
     }

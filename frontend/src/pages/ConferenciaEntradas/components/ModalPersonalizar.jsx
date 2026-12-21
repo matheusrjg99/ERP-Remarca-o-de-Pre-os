@@ -436,7 +436,7 @@ export default function ModalPersonalizar({
           {aba === 'cores' && (
             <div className="space-y-3">
               <p className="text-xs text-zinc-500">
-                A linha do item recebe a cor da sua disponibilidade. Sem cor, a tabela usa a zebra padrão.
+                A etiqueta de disponibilidade (na coluna e no cartão do produto) usa essa cor. Sem cor, fica cinza.
               </p>
               {DISPONIBILIDADES.map(({ chave, rotulo }) => (
                 <div key={chave} className="flex items-center gap-3 px-3 py-2 rounded border border-zinc-800 bg-zinc-900/50">

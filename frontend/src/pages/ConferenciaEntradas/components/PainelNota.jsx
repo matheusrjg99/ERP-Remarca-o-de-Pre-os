@@ -49,7 +49,7 @@ export default function PainelNota({
   /** Marca/desmarca na hora; se o servidor recusar, volta como estava */
   const conferirItens = async (codigos, valor) => {
     const cods = [...new Set(codigos.map((c) => String(c).trim()).filter(Boolean))];
-    if (!cods.length) return;
+    if (!cods.length) return true;
     const antes = Object.fromEntries(cods.map((c) => [c, conferidosRef.current[c]]));
     const aplicar = (fonte) =>
       setConferidos((atual) => {
@@ -66,12 +66,23 @@ export default function PainelNota({
     try {
       const resp = await entryCheckService.conferirItens(numord, base, cods, valor);
       aplicar(resp.itens_conferidos || {});
+      return true;
     } catch (err) {
       aplicar(antes);
       onAviso(err?.response?.data?.detail && typeof err.response.data.detail === 'string'
         ? err.response.data.detail
         : 'Não foi possível gravar a conferência do item. Tente de novo.');
+      return false;
     }
+  };
+
+  /** Marca a nota como conferida; com `comItens`, antes marca todos os itens que faltam */
+  const marcarNota = async (obs, comItens) => {
+    if (comItens && disponivel) {
+      const faltam = itens.map(chaveItem).filter((c) => c && !conferidosRef.current[c]);
+      if (faltam.length && !(await conferirItens(faltam, true))) return;
+    }
+    await onMarcar(numord, obs);
   };
   const alternarConferido = (cod) => conferirItens([cod], !conferidosRef.current[String(cod).trim()]);
 
@@ -91,6 +102,10 @@ export default function PainelNota({
         (!t || String(i.COD).toLowerCase().includes(t) || String(i.DESCRICAO || '').toLowerCase().includes(t)),
     );
   }, [itens, filtro, textoAdiado, FILTROS, soPendentes, conferidos]);
+
+  /** Cabeçalho da coluna: confere todos os exibidos, ou desfaz se já estão todos conferidos */
+  const conferirExibidos = (marcar) =>
+    conferirItens((marcar ? visiveis.filter((i) => !conferidosRef.current[chaveItem(i)]) : visiveis).map(chaveItem), marcar);
 
   // Markup médio da nota: venda total sobre custo total
   const markupMedio = resumo.custo_total ? (resumo.venda_total / resumo.custo_total - 1) * 100 : null;
@@ -183,7 +198,8 @@ export default function PainelNota({
         <BarraConferencia
           status={status}
           podeConferir={podeConferir}
-          onMarcar={(obs) => onMarcar(numord, obs)}
+          onMarcar={marcarNota}
+          itensFaltando={disponivel ? totalItens - feitos : 0}
           onDesmarcar={() => onDesmarcar(numord)}
         />
       </section>
@@ -285,10 +301,13 @@ export default function PainelNota({
                 {visiveisPendentes.length > 0 ? (
                   <button
                     onClick={() => conferirItens(visiveisPendentes.map(chaveItem), true)}
-                    className="text-zinc-400 hover:text-emerald-300 transition-colors"
-                    title="Marca como conferidos os itens que estão aparecendo na tabela"
+                    className="px-3 py-1 rounded-md border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-1.5 transition-colors"
+                    title="Marca como conferidos, de uma vez, os itens que estão aparecendo na tabela"
                   >
-                    Marcar {visiveisPendentes.length === 1 ? 'o item exibido' : `os ${visiveisPendentes.length} exibidos`}
+                    <ListChecks size={13} />
+                    {visiveis.length === itens.length
+                      ? `Conferir todos (${visiveisPendentes.length})`
+                      : `Conferir os ${visiveisPendentes.length} exibidos`}
                   </button>
                 ) : visiveis.length > 0 && (
                   <button
@@ -297,6 +316,15 @@ export default function PainelNota({
                     title="Desfaz a conferência dos itens que estão aparecendo na tabela"
                   >
                     Desmarcar exibidos
+                  </button>
+                )}
+                {!tudoConferido && !status && (
+                  <button
+                    onClick={() => marcarNota('', true)}
+                    className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-medium inline-flex items-center gap-1.5 transition-colors"
+                    title="Marca todos os itens que faltam e a nota como conferida, num clique só"
+                  >
+                    <CheckCircle2 size={13} /> Conferir tudo e marcar a nota
                   </button>
                 )}
                 {tudoConferido && !status && (
@@ -317,6 +345,7 @@ export default function PainelNota({
           conferidos={conferidos}
           mostraConferido={disponivel}
           onConferir={disponivel && podeConferir ? alternarConferido : undefined}
+          onConferirTodos={disponivel && podeConferir ? conferirExibidos : undefined}
           atalhos
           colunas={colunas}
           cores={cores}

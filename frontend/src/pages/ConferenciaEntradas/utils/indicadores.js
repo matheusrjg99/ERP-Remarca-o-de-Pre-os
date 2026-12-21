@@ -31,10 +31,13 @@ const sinal = (v) => (v > 0 ? '+' : '');
 export const CATALOGO = {
   nota: [
     { chave: 'itens', rotulo: 'Itens', tipo: 'inteiro', valor: (c) => c.resumo.quantidade_itens },
-    { chave: 'custo_total', rotulo: 'Custo total', tipo: 'moeda', valor: (c) => c.resumo.custo_total },
+    {
+      chave: 'custo_total', rotulo: 'Custo total', tipo: 'moeda', valor: (c) => c.resumo.custo_total,
+      detalhe: () => 'custo atual × qtd. da nota',
+    },
     {
       chave: 'venda_total', rotulo: 'Venda total', tipo: 'moeda', valor: (c) => c.resumo.venda_total,
-      detalhe: (c) => (c.markupMedio !== null ? `markup médio ${formatarPercentual(c.markupMedio)}` : null),
+      detalhe: (c) => `venda atual × qtd.${c.markupMedio !== null ? ` · markup médio ${formatarPercentual(c.markupMedio)}` : ''}`,
     },
     { chave: 'markup_medio', rotulo: 'Markup médio', tipo: 'pct', valor: (c) => c.markupMedio },
     {

@@ -3,7 +3,7 @@ import React, {
 } from 'react';
 import { CheckCircle2, Circle, TrendingUp } from 'lucide-react';
 import {
-  formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu, chaveItem, corDoTipo, dicaIcms,
+  formatarValor, ordenar, alinhar, proximaOrdem, custoSubiu, chaveItem, corDoTipo, dicaIcms,
   custoDaLista, DICA_CUSTO_DA_LISTA,
 } from '../utils/colunas';
 import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
@@ -212,7 +212,7 @@ const editavel = (el) =>
 
 export default function TabelaItens({
   itens, colunas, cores, limiteAumento, onAbrirProduto, selecionados, onAlternar, onAlternarTodos,
-  conferidos, mostraConferido = false, onConferir, atalhos = false,
+  conferidos, mostraConferido = false, onConferir, onConferirTodos, atalhos = false,
 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
   const { larguras, definir } = useLarguras('nota');
@@ -411,7 +411,8 @@ export default function TabelaItens({
     larguras,
     cores,
     limiteAumento,
-    cor: corDaLinha(item, cores),
+    // A cor da disponibilidade fica só na etiqueta da coluna, não na linha inteira
+    cor: '',
     marcado: comSelecao && selecionados.has(item.COD),
     comSelecao,
     podeAbrir: !!onAbrirProduto,
@@ -460,7 +461,19 @@ export default function TabelaItens({
                   style={f.estilo}
                   title={`Conferido item a item: ${feitos} de ${total} exibidos`}
                 >
-                  <CheckCircle2 size={13} className={feitos === total ? 'text-emerald-400' : 'text-zinc-600'} />
+                  {onConferirTodos ? (
+                    <button
+                      type="button"
+                      onClick={() => onConferirTodos(feitos !== total)}
+                      aria-label={feitos === total ? 'Desmarcar todos os itens exibidos' : 'Conferir todos os itens exibidos'}
+                      title={feitos === total ? 'Desmarcar todos os exibidos' : `Conferir todos os exibidos (${total - feitos} faltam)`}
+                      className="flex items-center justify-center w-6 h-6 rounded-full hover:bg-zinc-800 transition-colors"
+                    >
+                      <CheckCircle2 size={15} className={feitos === total ? 'text-emerald-400' : 'text-zinc-500 hover:text-emerald-300'} />
+                    </button>
+                  ) : (
+                    <CheckCircle2 size={13} className={feitos === total ? 'text-emerald-400' : 'text-zinc-600'} />
+                  )}
                 </th>
               );
             })()}

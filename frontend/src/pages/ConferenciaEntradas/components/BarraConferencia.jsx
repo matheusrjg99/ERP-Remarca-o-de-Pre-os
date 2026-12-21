@@ -12,8 +12,10 @@ const formatarDataHora = (texto) => {
 };
 
 /** Status de conferência da nota, com marcar e desfazer */
-export default function BarraConferencia({ status, podeConferir, onMarcar, onDesmarcar }) {
+export default function BarraConferencia({ status, podeConferir, onMarcar, onDesmarcar, itensFaltando = 0 }) {
   const [abrindo, setAbrindo] = useState(false);
+  // Marcar a nota também confere os itens que faltam (pode desligar)
+  const [comItens, setComItens] = useState(true);
   const [observacao, setObservacao] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -59,7 +61,7 @@ export default function BarraConferencia({ status, podeConferir, onMarcar, onDes
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              executar(() => onMarcar(observacao));
+              executar(() => onMarcar(observacao, itensFaltando > 0 && comItens));
             }}
             className="ml-auto flex items-center gap-2 flex-1 min-w-[320px] justify-end"
           >
@@ -80,6 +82,17 @@ export default function BarraConferencia({ status, podeConferir, onMarcar, onDes
                 {observacao.length}/{LIMITE_OBSERVACAO}
               </span>
             </div>
+            {itensFaltando > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 whitespace-nowrap cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={comItens}
+                  onChange={(e) => setComItens(e.target.checked)}
+                  className="accent-emerald-600 w-3.5 h-3.5"
+                />
+                Conferir também os {itensFaltando === 1 ? 'item que falta' : `${itensFaltando} itens que faltam`}
+              </label>
+            )}
             <button
               type="button"
               onClick={() => setAbrindo(false)}

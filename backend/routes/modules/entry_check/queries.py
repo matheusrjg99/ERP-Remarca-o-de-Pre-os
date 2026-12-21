@@ -12,6 +12,10 @@ codpro, histórico de entradas). Assim os cálculos de ICMS, frete, markup e
 preço sugerido são idênticos nos dois modos.
 """
 
+# Devoluções não são notas de entrada: série começando com "DV" (DV0, DV1...) entra com o
+# preço de venda e fica fora de todas as consultas. Série vazia conta como entrada normal.
+_NAO_DEVOLUCAO = "UPPER(LTRIM(ISNULL({t}.serie, ''))) NOT LIKE 'DV%'"
+
 # Preço de lista por unidade de estoque; faconv nulo ou zero conta como 1
 _LISTA_UN = "({t}.preco / ISNULL(NULLIF({t}.faconv, 0), 1))"
 
@@ -105,10 +109,11 @@ _APPLY_ENTRADA_ANTERIOR = """
         WHERE a2.codpro = a.codpro
           AND a2.numord <> a.numord
           AND nf2.dtcheg <= nf.dtcheg
-          AND ISNULL(a2.serie, '') NOT LIKE '%dv%'
+          AND {nao_dev_ant}
         ORDER BY nf2.dtcheg DESC, a2.numord DESC
     ) ant
-""".replace("{lista_un_ant}", _LISTA_UN.format(t="a2")).replace("{custo_ant}", _CUSTO_NOTA.format(t="a2"))
+""".replace("{lista_un_ant}", _LISTA_UN.format(t="a2")).replace("{custo_ant}", _CUSTO_NOTA.format(t="a2")).replace(
+    "{nao_dev_ant}", _NAO_DEVOLUCAO.format(t="a2"))
 
 # Diferença entre markup real e cadastrado (mesma fórmula das colunas MKP_REAL - MKP)
 _DIF_MKP = """
@@ -128,8 +133,9 @@ QUERIES = {
         FROM NFENTRACAD nf
         LEFT JOIN FORNECECAD f ON nf.codfor = f.oid
         WHERE nf.numnota = ?
+          AND EXISTS (SELECT 1 FROM ITNFENTCAD x WHERE x.numord = nf.numord AND {nao_dev_x})
         ORDER BY nf.dtcheg DESC;
-    """,
+    """.replace("{nao_dev_x}", _NAO_DEVOLUCAO.format(t="x")),
 
     # Itens de UMA nota (por numord)
     "itens_nota": _SELECT_ITENS.format(
@@ -141,8 +147,9 @@ QUERIES = {
         extra_apply=_APPLY_ENTRADA_ANTERIOR,
     ) + """
         WHERE a.numord = ?
+          AND {nao_dev}
         ORDER BY b.precocomp;
-    """,
+    """.replace("{nao_dev}", _NAO_DEVOLUCAO.format(t="a")),
 
     # Produtos por código exato ou descrição (adaptada de sql_repo 'pesquisar_produto')
     "buscar_produtos": """
@@ -160,12 +167,12 @@ QUERIES = {
     """,
 
     # Histórico de entradas de UM produto, mais recentes primeiro.
-    # Ignora devoluções (série 'dv'), mesma regra de sql_repo 'consulta_codigo'.
+    # Ignora devoluções (série começando com DV).
     "entradas_produto": _SELECT_ITENS.format(top="TOP (?)", extra_colunas="", extra_apply="") + """
         WHERE a.codpro = ?
-          AND ISNULL(a.serie, '') NOT LIKE '%dv%'
+          AND {nao_dev}
         ORDER BY nf.dtcheg DESC, a.numord DESC;
-    """,
+    """.replace("{nao_dev}", _NAO_DEVOLUCAO.format(t="a")),
 
     # Compras do produto por fornecedor num período: preço de lista e quantidade por unidade de
     # estoque; custo como gravado na nota (ITNFENTCAD.custven); custo zerado não entra nas contas
@@ -185,7 +192,7 @@ QUERIES = {
             INNER JOIN NFENTRACAD nf ON a.numord = nf.numord
             LEFT  JOIN FORNECECAD f  ON nf.codfor = f.oid
             WHERE a.codpro = ?
-              AND ISNULL(a.serie, '') NOT LIKE '%dv%'
+              AND {nao_dev}
               AND nf.dtcheg >= DATEADD(MONTH, -?, CAST(GETDATE() AS date))
         )
         SELECT
@@ -202,7 +209,7 @@ QUERIES = {
         FROM compras
         GROUP BY fornecedor
         ORDER BY ultimo_lista;
-    """.replace("{lista_un}", _LISTA_UN.format(t="a")),
+    """.replace("{lista_un}", _LISTA_UN.format(t="a")).replace("{nao_dev}", _NAO_DEVOLUCAO.format(t="a")),
 
     # Notas que chegaram nos últimos N dias, com contagem de itens fora do markup
     "notas_recentes": f"""
@@ -220,7 +227,7 @@ QUERIES = {
         INNER JOIN produtocad b ON a.codpro = b.codpro
         LEFT  JOIN FORNECECAD f ON nf.codfor = f.oid
         WHERE nf.dtcheg >= DATEADD(DAY, -?, CAST(GETDATE() AS date))
-          AND ISNULL(a.serie, '') NOT LIKE '%dv%'
+          AND {_NAO_DEVOLUCAO.format(t="a")}
         GROUP BY nf.numord, nf.numnota, nf.dtcheg, f.nome, nf.valcontab
         ORDER BY nf.dtcheg DESC, nf.numord DESC;
     """,

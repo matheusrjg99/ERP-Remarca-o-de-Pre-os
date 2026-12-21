@@ -275,6 +275,9 @@ class ConferenciaService:
         itens = await _consultar(
             base, QUERIES["itens_nota"], (numord,), usuario, f"/conferencia-entradas/nf/{numord}"
         )
+        if not itens:
+            # Nota inexistente ou só de devolução (série DV...), que não conta como entrada
+            raise HTTPException(status_code=404, detail="Nota de entrada não encontrada (devoluções, série DV, não entram).")
         # Variação do preço de lista desta nota sobre a compra anterior do mesmo produto,
         # comparando por unidade de estoque (lista / fator de conversão)
         for i in itens:
@@ -388,7 +391,7 @@ class ConferenciaService:
         """0 notas -> 404 | 1 nota -> já confere | N notas -> pede seleção."""
         notas = await ConferenciaService.buscar_notas(numero, base, usuario)
         if not notas:
-            raise HTTPException(status_code=404, detail="Nenhuma nota encontrada para esse número.")
+            raise HTTPException(status_code=404, detail="Nenhuma nota de entrada encontrada para esse número (devoluções, série DV, não entram).")
         if len(notas) > 1:
             return {"action": "select_note", "notas": notas}
         conferencia = await ConferenciaService.conferir_nota(int(notas[0]["numord"]), base, usuario)

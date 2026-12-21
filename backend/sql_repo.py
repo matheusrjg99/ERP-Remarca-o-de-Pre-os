@@ -61,7 +61,7 @@ class Scripts:
                 SELECT TOP 1 *
                 FROM ITNFENTCAD i 
                 WHERE i.codpro = r.codpro 
-                AND i.serie NOT LIKE '%dv%'
+                AND UPPER(LTRIM(ISNULL(i.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
                 ORDER BY i.dtcheg DESC
             ) i
             INNER JOIN NFENTRACAD nf ON i.numord = nf.numord
@@ -216,6 +216,7 @@ class Scripts:
         INNER JOIN complementoproduto c ON b.codpro = c.codpro
         INNER JOIN NFENTRACAD nf ON a.numord = nf.numord
         WHERE a.numord = ?
+          AND UPPER(LTRIM(ISNULL(a.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
         ORDER BY b.precocomp;
         """,
 
@@ -228,6 +229,9 @@ class Scripts:
             FROM NFENTRACAD nf 
             LEFT JOIN FORNECECAD f ON nf.codfor = f.oid 
             WHERE nf.numnota = ?
+              -- ignora devoluções (série DV...)
+              AND EXISTS (SELECT 1 FROM ITNFENTCAD x WHERE x.numord = nf.numord
+                          AND UPPER(LTRIM(ISNULL(x.serie, ''))) NOT LIKE 'DV%')
         """,
 
         'buscar_notas_produto': """
@@ -345,7 +349,7 @@ class Scripts:
             SELECT TOP 1 *
             FROM ITNFENTCAD i 
             WHERE i.codpro = r.COD 
-            AND i.serie NOT LIKE '%dv%'
+            AND UPPER(LTRIM(ISNULL(i.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
             ORDER BY i.dtcheg DESC
         ) i
         INNER JOIN NFENTRACAD nf ON i.numord = nf.numord

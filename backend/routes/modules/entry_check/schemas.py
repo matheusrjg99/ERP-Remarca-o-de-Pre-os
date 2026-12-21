@@ -48,12 +48,31 @@ class ResumoNota(BaseModel):
     itens_abaixo_markup: int
 
 
+class ItemConferido(BaseModel):
+    usuario_nome: Optional[str] = None
+    data_hora: Optional[str] = None
+
+
 class ConferenciaNota(BaseModel):
     numord: int
     base: Base
     resumo: ResumoNota
     itens: List[Dict[str, Any]]
     status_conferencia: Optional[StatusConferencia] = None
+    # Conferência item a item: código do produto -> quem conferiu e quando
+    itens_conferidos: Dict[str, ItemConferido] = {}
+    # False quando a tabela de itens não existe e não pôde ser criada (falta permissão no banco)
+    conferencia_itens_disponivel: bool = True
+
+
+class ConferirItensRequest(BaseModel):
+    """Marca (conferido=true) ou desmarca itens da nota, pelo código do produto."""
+    codigos: List[Annotated[str, Field(min_length=1, max_length=30)]] = Field(..., min_length=1, max_length=5000)
+    conferido: bool
+
+
+class ItensConferidosResponse(BaseModel):
+    itens_conferidos: Dict[str, ItemConferido] = {}
 
 
 class BuscaNotasResponse(BaseModel):

@@ -136,14 +136,16 @@ export function ConteudoLimitado({ chave, larguras, children }) {
   );
 }
 
-export function CabecalhoOrdenavel({ coluna, ordem, onOrdenar, largura, larguraSalva, onLargura }) {
+export function CabecalhoOrdenavel({
+  coluna, ordem, onOrdenar, largura, larguraSalva, onLargura, classeExtra = 'relative', estiloExtra,
+}) {
   const ativa = ordem.chave === coluna.chave;
   const Icone = !ativa ? ChevronsUpDown : ordem.direcao === 'asc' ? ArrowUp : ArrowDown;
   const limitada = larguraSalva != null;
   return (
     <th
-      style={estiloCabecalho(coluna.chave, larguraSalva, largura)}
-      className={`relative px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider border-b border-zinc-800 whitespace-nowrap select-none ${alinhar[coluna.alinhamento]}`}
+      style={{ ...estiloCabecalho(coluna.chave, larguraSalva, largura), ...estiloExtra }}
+      className={`${classeExtra} px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider border-b border-zinc-800 whitespace-nowrap select-none ${alinhar[coluna.alinhamento]}`}
     >
       <button
         onClick={() => onOrdenar(coluna.chave)}

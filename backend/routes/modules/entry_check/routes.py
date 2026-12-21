@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, Path, Query, status
 from auth.seguranca import requer_permissao
 from .schemas import (
     Base, BuscaNotasResponse, ConferenciaRemarcacao, BuscaProdutosResponse, ConferenciaNota, ConferirRequest,
-    HistoricoProduto, NotaRecente, PreferenciasModulo, StatusConferencia,
+    ConferirItensRequest, HistoricoProduto, ItensConferidosResponse, NotaRecente, PreferenciasModulo,
+    StatusConferencia,
 )
 from .services import (
     ConferenciaService,
@@ -85,6 +86,18 @@ async def desmarcar_conferida(
 ):
     """Desfaz a marcação de conferida."""
     await ConferenciaService.desmarcar_conferida(numord, base, current_user)
+
+
+@router.post("/notas/{numord}/itens-conferidos", response_model=ItensConferidosResponse)
+async def conferir_itens(
+    dados: ConferirItensRequest,
+    numord: int = Path(..., ge=1, le=NUMORD_MAXIMO),
+    base: Base = Query("real"),
+    current_user: dict = Depends(requer_permissao(PERMISSAO_CONFERIR)),
+):
+    """Marca ou desmarca itens da nota como conferidos (conferência item a item)."""
+    conferidos = await ConferenciaService.conferir_itens(numord, base, current_user, dados.codigos, dados.conferido)
+    return {"itens_conferidos": conferidos}
 
 
 @router.get("/remarcacao/conferencia", response_model=Optional[ConferenciaRemarcacao])

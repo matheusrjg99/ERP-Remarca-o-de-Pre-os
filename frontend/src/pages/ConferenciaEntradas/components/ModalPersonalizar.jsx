@@ -256,7 +256,7 @@ export default function ModalPersonalizar({
   );
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
         className="bg-[#18181b] border border-zinc-700 w-full max-w-2xl rounded-xl shadow-2xl flex flex-col max-h-[calc(88vh/var(--escala,1))]"
         onClick={(e) => e.stopPropagation()}

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2, ChevronDown,
+  Search, Loader2, FileSearch, AlertCircle, Database, FileText, Package, History, ArrowLeft, X, Inbox, CheckCircle2, ChevronDown, Maximize2,
 } from 'lucide-react';
 import { entryCheckService } from '@/services';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -97,6 +97,9 @@ export default function ConferenciaEntradas({ onLogout }) {
   const [modalPersonalizar, setModalPersonalizar] = useState(null);
   // Busca e resumo recolhidos para a tabela ganhar espaço
   const [recolhido, setRecolhido] = useState(false);
+  // Histórico de produto aberto ao lado da nota: { codpro, dados | null }
+  const [gaveta, setGaveta] = useState(null);
+  const pedidoGaveta = useRef(0);
   const [prefs, setPrefs] = useState(() => normalizar(lerLocal() || {}));
   // Tamanho da letra: o módulo inteiro é ampliado (zoom), para quem enxerga mal
   const [fonte, mudarFonte] = useTamanhoFonte('conferencia_entradas');
@@ -258,6 +261,32 @@ export default function ConferenciaEntradas({ onLogout }) {
     });
   };
 
+  // ---------- Gaveta: histórico do produto sem sair da nota ----------
+
+  const carregarGaveta = (codpro, l = limite, m = meses) => {
+    const pedido = ++pedidoGaveta.current;
+    setGaveta((g) => ({ codpro, dados: g?.codpro === codpro ? g.dados : null, carregando: true }));
+    entryCheckService
+      .historicoProduto(codpro, base, l, m)
+      .then((dados) => {
+        if (pedido === pedidoGaveta.current) setGaveta({ codpro, dados, carregando: false });
+      })
+      .catch((err) => {
+        if (pedido !== pedidoGaveta.current) return;
+        setGaveta(null);
+        avisar(mensagemErro(err), 'erro');
+      });
+  };
+  const fecharGaveta = () => {
+    pedidoGaveta.current += 1;
+    setGaveta(null);
+  };
+  const gavetaEmTelaCheia = () => {
+    const cod = gaveta?.codpro;
+    fecharGaveta();
+    if (cod) abrirProduto(cod, true);
+  };
+
   const recarregarProduto = (novoLimite, novosMeses) => {
     if (visao?.tipo !== 'produto') return;
     executar(async () => {
@@ -374,10 +403,51 @@ export default function ConferenciaEntradas({ onLogout }) {
         ? `${visao.dados.resumo?.codpro ?? ''} · ${visao.dados.resumo?.descricao ?? ''}`
         : 'Notas recentes';
 
-  // Nova consulta ou outro modo: tudo visível de novo
+  // Nova consulta ou outro modo: tudo visível de novo (e a gaveta lateral fecha)
   useEffect(() => {
     setRecolhido(false);
-  }, [visao, modo]);
+    pedidoGaveta.current += 1;
+    setGaveta(null);
+  }, [visao, modo, base]);
+
+  // ---------- Atalhos de teclado do módulo ----------
+  // "/" vai para a busca; Esc fecha a gaveta, sai do campo ou volta de tela.
+  // (Setas, Enter e Espaço na tabela de itens ficam na própria tabela.)
+  const atalhos = useRef({});
+  useEffect(() => {
+    atalhos.current = { gaveta, pilha, voltar, fecharGaveta };
+  });
+  useEffect(() => {
+    const aoTeclar = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const alvo = e.target;
+      const editando = alvo && (alvo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName));
+      const outroDialogo = document.querySelector('[role="dialog"]:not([data-gaveta])');
+      const { gaveta: g, pilha: p, voltar: v, fecharGaveta: fechar } = atalhos.current;
+      if (e.key === '/' && !editando && !outroDialogo && !g) {
+        const campo = document.getElementById('termo-busca');
+        if (!campo) return;
+        e.preventDefault();
+        setRecolhido(false);
+        setTimeout(() => {
+          campo.focus();
+          campo.select();
+        }, 0);
+      } else if (e.key === 'Escape' && !outroDialogo) {
+        if (g) {
+          e.preventDefault();
+          fechar();
+        } else if (editando) {
+          alvo.blur();
+        } else if (p.length) {
+          e.preventDefault();
+          v();
+        }
+      }
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, []);
 
   // Roda para baixo recolhe; para cima, com a tabela no topo (ou fora dela), mostra de novo
   const aoGirarRoda = (e) => {
@@ -621,6 +691,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                 <PainelNota
                   key={`${base}-${visao.dados.numord}`}
                   conferencia={visao.dados}
+                  base={base}
                   colunas={colunas.nota}
                   cores={prefs.cores}
                   limiteAumento={prefs.limite_aumento_lista}
@@ -629,7 +700,7 @@ export default function ConferenciaEntradas({ onLogout }) {
                   onPersonalizar={() => setModalPersonalizar('nota')}
                   indicadores={prefs.indicadores.nota}
                   onPersonalizarIndicadores={() => setModalPersonalizar('indicadores:nota')}
-                  onAbrirProduto={(cod) => abrirProduto(String(cod).trim(), true)}
+                  onAbrirProduto={(cod) => carregarGaveta(String(cod).trim())}
                   onEnviarRemarcacao={enviarRemarcacao}
                   onAbrirNaRemarcacao={podeRemarcar ? abrirNotaNaRemarcacao : undefined}
                   onMarcar={marcar}
@@ -723,6 +794,79 @@ export default function ConferenciaEntradas({ onLogout }) {
           onSelect={(c) => abrirProduto(c)}
           onClose={() => setProdutosParaSelecao(null)}
         />
+      )}
+      {gaveta && (
+        <RecolherContext.Provider value={false}>
+          <div className="fixed inset-0 z-[50] bg-black/40 animate-in fade-in duration-150" onClick={fecharGaveta} aria-hidden />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Histórico do produto ${gaveta.codpro}`}
+            data-gaveta
+            className="fixed top-0 right-0 z-[50] h-[calc(100vh/var(--escala,1))] w-[min(1150px,calc(94vw/var(--escala,1)))] flex flex-col bg-[#09090b] border-l border-zinc-800 shadow-[-24px_0_48px_rgba(0,0,0,0.5)] animate-in slide-in-from-right duration-200"
+          >
+            <div className="flex-shrink-0 flex items-center gap-3 px-5 py-3 border-b border-zinc-800">
+              <Package size={16} className="text-violet-400" />
+              <span className="text-sm font-medium text-zinc-200">Histórico do produto</span>
+              <span className="font-mono text-xs text-zinc-500">{gaveta.codpro}</span>
+              {gaveta.carregando && gaveta.dados && <Loader2 size={14} className="animate-spin text-zinc-500" />}
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  onClick={gavetaEmTelaCheia}
+                  className="px-3 py-1.5 rounded-md border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 text-xs inline-flex items-center gap-1.5 transition-colors"
+                  title="Abrir o produto na tela inteira (o Voltar retorna à nota)"
+                >
+                  <Maximize2 size={13} /> Abrir em tela cheia
+                </button>
+                <button
+                  onClick={fecharGaveta}
+                  className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-100 hover:bg-zinc-900 transition-colors"
+                  aria-label="Fechar (Esc)"
+                  title="Fechar (Esc)"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col px-5 pt-4 pb-4 overflow-y-auto custom-scrollbar">
+              {!gaveta.dados ? (
+                <div className="flex items-center justify-center gap-2 py-20 text-zinc-500 text-sm">
+                  <Loader2 size={16} className="animate-spin" /> Consultando...
+                </div>
+              ) : (
+                <div className={`flex-1 min-h-0 flex flex-col ${gaveta.carregando ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <PainelProduto
+                    historico={gaveta.dados}
+                    colunasEntradas={colunas.produto}
+                    colunasFornecedores={colunas.fornecedores}
+                    onPersonalizar={setModalPersonalizar}
+                    personalizando={modalPersonalizar !== null}
+                    indicadores={prefs.indicadores.produto}
+                    onPersonalizarIndicadores={() => setModalPersonalizar('indicadores:produto')}
+                    cores={prefs.cores}
+                    limite={limite}
+                    limiteAumento={prefs.limite_aumento_lista}
+                    podeRemarcar={podeRemarcar}
+                    onMudarLimite={(l) => {
+                      setLimite(l);
+                      carregarGaveta(gaveta.codpro, l, meses);
+                    }}
+                    onMudarMeses={(m) => {
+                      setMeses(m);
+                      carregarGaveta(gaveta.codpro, limite, m);
+                    }}
+                    onAbrirNota={(numord) => {
+                      fecharGaveta();
+                      abrirNota(numord, true);
+                    }}
+                    onEnviarRemarcacao={enviarRemarcacao}
+                    onAviso={(t) => avisar(t, 'erro')}
+                  />
+                </div>
+              )}
+            </div>
+          </aside>
+        </RecolherContext.Provider>
       )}
       {modalPersonalizar && (
         <ModalPersonalizar

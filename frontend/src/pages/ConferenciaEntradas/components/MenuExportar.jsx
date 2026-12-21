@@ -11,7 +11,11 @@ export default function MenuExportar({ onCsv, onPdf, desabilitado }) {
     const fechar = (e) => {
       if (ref.current && !ref.current.contains(e.target)) setAberto(false);
     };
-    const esc = (e) => e.key === 'Escape' && setAberto(false);
+    const esc = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // o Esc fecha só o menu, sem voltar de tela
+      setAberto(false);
+    };
     document.addEventListener('mousedown', fechar);
     document.addEventListener('keydown', esc);
     return () => {

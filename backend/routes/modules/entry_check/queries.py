@@ -236,6 +236,47 @@ QUERIES_APP = {
         DELETE FROM dbo.conferencias_entradas WHERE base = ? AND numord = ?;
     """,
 
+    # ---------- Conferência item a item ----------
+    # Criada sozinha no primeiro uso (idempotente); a mesma DDL está na migration 2026_12_conferencia_itens.sql
+    "criar_tabela_itens": """
+        IF OBJECT_ID('dbo.conferencias_entradas_itens', 'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.conferencias_entradas_itens (
+                id             INT IDENTITY(1,1) PRIMARY KEY,
+                base           VARCHAR(10)  NOT NULL,
+                numord         INT          NOT NULL,
+                codpro         VARCHAR(30)  NOT NULL,
+                usuario_login  VARCHAR(50)  NOT NULL,
+                usuario_nome   VARCHAR(100) NULL,
+                data_hora      DATETIME     NOT NULL CONSTRAINT DF_ConfEntradasItens_DataHora DEFAULT GETDATE(),
+                CONSTRAINT UQ_ConfEntradasItens UNIQUE (base, numord, codpro),
+                CONSTRAINT CK_ConfEntradasItens_Base CHECK (base IN ('real', 'fiscal'))
+            );
+        END
+    """,
+
+    "itens_conferidos": """
+        SELECT codpro, usuario_nome, CONVERT(varchar, data_hora, 120) AS data_hora
+        FROM dbo.conferencias_entradas_itens
+        WHERE base = ? AND numord = ?;
+    """,
+
+    # {valores} = "(?),(?),..." com os códigos; só insere os que ainda não estão marcados
+    "marcar_itens": """
+        INSERT INTO dbo.conferencias_entradas_itens (base, numord, codpro, usuario_login, usuario_nome, data_hora)
+        SELECT ?, ?, v.codpro, ?, ?, GETDATE()
+        FROM (VALUES {valores}) AS v(codpro)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM dbo.conferencias_entradas_itens t
+            WHERE t.base = ? AND t.numord = ? AND t.codpro = v.codpro
+        );
+    """,
+
+    "desmarcar_itens": """
+        DELETE FROM dbo.conferencias_entradas_itens
+        WHERE base = ? AND numord = ? AND codpro IN ({placeholders});
+    """,
+
     "ler_preferencias": """
         SELECT preferencias_json FROM API_USUARIOS WHERE login = ?;
     """,

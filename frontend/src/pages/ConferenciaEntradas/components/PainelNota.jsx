@@ -1,7 +1,8 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
-import { Search, Settings2, FileText, Tags } from 'lucide-react';
+import React, { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Search, Settings2, FileText, Tags, CheckCircle2, ListChecks } from 'lucide-react';
+import { entryCheckService } from '@/services/entryCheckService';
 import {
-  formatarValor, LIMITE_DIF_MKP, custoSubiu,
+  formatarValor, LIMITE_DIF_MKP, custoSubiu, chaveItem,
 } from '../utils/colunas';
 import { exportarCsv, exportarPdf } from '../utils/exportar';
 import { BotaoIndicadores } from './ui';
@@ -21,7 +22,7 @@ const filtros = (limiteAumento) => [
 ];
 
 export default function PainelNota({
-  conferencia, colunas, cores, limiteAumento, podeConferir, podeRemarcar, indicadores,
+  conferencia, base = 'real', colunas, cores, limiteAumento, podeConferir, podeRemarcar, indicadores,
   onPersonalizar, onPersonalizarIndicadores, onAbrirProduto, onEnviarRemarcacao, onAbrirNaRemarcacao, onMarcar, onDesmarcar, onAviso,
 }) {
   const { resumo, itens, numord, status_conferencia: status } = conferencia;
@@ -30,6 +31,49 @@ export default function PainelNota({
   // A digitação responde na hora; a tabela (que pode ter milhares de linhas) acompanha logo depois
   const textoAdiado = useDeferredValue(texto);
   const [selecionados, setSelecionados] = useState(() => new Set());
+
+  // ---------- Conferência item a item ----------
+  const disponivel = conferencia.conferencia_itens_disponivel !== false && conferencia.itens_conferidos !== undefined;
+  const [conferidos, setConferidos] = useState(() => conferencia.itens_conferidos || {});
+  const [origemConferidos, setOrigemConferidos] = useState(conferencia.itens_conferidos);
+  if (origemConferidos !== conferencia.itens_conferidos) {
+    setOrigemConferidos(conferencia.itens_conferidos);
+    setConferidos(conferencia.itens_conferidos || {});
+  }
+  const [soPendentes, setSoPendentes] = useState(false);
+  const conferidosRef = useRef(conferidos);
+  useLayoutEffect(() => {
+    conferidosRef.current = conferidos;
+  }, [conferidos]);
+
+  /** Marca/desmarca na hora; se o servidor recusar, volta como estava */
+  const conferirItens = async (codigos, valor) => {
+    const cods = [...new Set(codigos.map((c) => String(c).trim()).filter(Boolean))];
+    if (!cods.length) return;
+    const antes = Object.fromEntries(cods.map((c) => [c, conferidosRef.current[c]]));
+    const aplicar = (fonte) =>
+      setConferidos((atual) => {
+        const novo = { ...atual };
+        cods.forEach((c) => {
+          if (fonte[c]) novo[c] = fonte[c];
+          else delete novo[c];
+        });
+        return novo;
+      });
+    const agora = new Date();
+    const provisorio = { usuario_nome: 'você', data_hora: agora.toISOString().slice(0, 19).replace('T', ' ') };
+    aplicar(valor ? Object.fromEntries(cods.map((c) => [c, antes[c] || provisorio])) : {});
+    try {
+      const resp = await entryCheckService.conferirItens(numord, base, cods, valor);
+      aplicar(resp.itens_conferidos || {});
+    } catch (err) {
+      aplicar(antes);
+      onAviso(err?.response?.data?.detail && typeof err.response.data.detail === 'string'
+        ? err.response.data.detail
+        : 'Não foi possível gravar a conferência do item. Tente de novo.');
+    }
+  };
+  const alternarConferido = (cod) => conferirItens([cod], !conferidosRef.current[String(cod).trim()]);
 
   const FILTROS = useMemo(() => filtros(limiteAumento), [limiteAumento]);
   const contagem = useMemo(
@@ -43,9 +87,10 @@ export default function PainelNota({
     return itens.filter(
       (i) =>
         teste(i) &&
+        (!soPendentes || !conferidos[chaveItem(i)]) &&
         (!t || String(i.COD).toLowerCase().includes(t) || String(i.DESCRICAO || '').toLowerCase().includes(t)),
     );
-  }, [itens, filtro, textoAdiado, FILTROS]);
+  }, [itens, filtro, textoAdiado, FILTROS, soPendentes, conferidos]);
 
   // Markup médio da nota: venda total sobre custo total
   const markupMedio = resumo.custo_total ? (resumo.venda_total / resumo.custo_total - 1) * 100 : null;
@@ -90,6 +135,12 @@ export default function PainelNota({
     });
     if (!ok) onAviso('O navegador bloqueou a janela do PDF. Permita pop-ups para este site.');
   };
+
+  const totalItens = new Set(itens.map(chaveItem)).size;
+  const feitos = useMemo(() => new Set(itens.map(chaveItem).filter((c) => conferidos[c])).size, [itens, conferidos]);
+  const visiveisPendentes = visiveis.filter((i) => !conferidos[chaveItem(i)]);
+  const pct = totalItens ? Math.round((feitos / totalItens) * 100) : 0;
+  const tudoConferido = totalItens > 0 && feitos === totalItens;
 
   const codigosSelecionados = itens.filter((i) => selecionados.has(i.COD)).map((i) => String(i.COD).trim());
 
@@ -195,8 +246,78 @@ export default function PainelNota({
           </div>
         )}
 
+        {disponivel && totalItens > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-b border-zinc-800 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-zinc-400">
+              <ListChecks size={14} className={tudoConferido ? 'text-emerald-400' : 'text-zinc-500'} />
+              <span data-progresso-itens>
+                <span className="font-semibold text-zinc-100 tabular-nums">{feitos}</span> de{' '}
+                <span className="tabular-nums">{totalItens}</span> {totalItens === 1 ? 'item conferido' : 'itens conferidos'}
+              </span>
+            </span>
+            <div
+              className="w-40 h-1.5 rounded-full bg-zinc-800 overflow-hidden"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={totalItens}
+              aria-valuenow={feitos}
+              aria-label="Itens conferidos"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ${tudoConferido ? 'bg-emerald-500' : 'bg-blue-500'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <button
+              onClick={() => setSoPendentes((v) => !v)}
+              aria-pressed={soPendentes}
+              className={`px-2.5 py-0.5 rounded-full border transition-colors ${
+                soPendentes
+                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-300'
+                  : 'border-zinc-800 text-zinc-500 hover:text-zinc-200 hover:border-zinc-700'
+              }`}
+              title="Mostrar só os itens que ainda não foram conferidos"
+            >
+              Só não conferidos <span className="tabular-nums text-zinc-500">{totalItens - feitos}</span>
+            </button>
+            {podeConferir && (
+              <div className="ml-auto flex items-center gap-3">
+                {visiveisPendentes.length > 0 ? (
+                  <button
+                    onClick={() => conferirItens(visiveisPendentes.map(chaveItem), true)}
+                    className="text-zinc-400 hover:text-emerald-300 transition-colors"
+                    title="Marca como conferidos os itens que estão aparecendo na tabela"
+                  >
+                    Marcar {visiveisPendentes.length === 1 ? 'o item exibido' : `os ${visiveisPendentes.length} exibidos`}
+                  </button>
+                ) : visiveis.length > 0 && (
+                  <button
+                    onClick={() => conferirItens(visiveis.map(chaveItem), false)}
+                    className="text-zinc-500 hover:text-rose-300 transition-colors"
+                    title="Desfaz a conferência dos itens que estão aparecendo na tabela"
+                  >
+                    Desmarcar exibidos
+                  </button>
+                )}
+                {tudoConferido && !status && (
+                  <button
+                    onClick={() => onMarcar(numord, '')}
+                    className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-medium inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <CheckCircle2 size={13} /> Todos conferidos: marcar a nota
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <TabelaItens
           itens={visiveis}
+          conferidos={conferidos}
+          mostraConferido={disponivel}
+          onConferir={disponivel && podeConferir ? alternarConferido : undefined}
+          atalhos
           colunas={colunas}
           cores={cores}
           limiteAumento={limiteAumento}

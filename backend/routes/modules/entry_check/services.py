@@ -4,6 +4,7 @@ Regra de negócio do Confere_NFE (busca de nota, itens e totais) estendida
 para o histórico de entradas por produto.
 """
 import json
+import time
 import logging
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -98,6 +99,13 @@ def _variacao_pct(atual: Any, anterior: Any) -> Optional[float]:
     if atual is None or not anterior:
         return None
     return round((_num(atual) / _num(anterior) - 1) * 100, 2)
+
+
+# Tabela de itens conferidos já verificada/criada neste processo
+_TABELA_ITENS_OK = False
+_ULTIMA_TENTATIVA_TABELA = -1e9
+# Códigos por comando (o SQL Server aceita até 2100 parâmetros)
+_LOTE_ITENS = 1000
 
 
 class ConferenciaService:
@@ -284,10 +292,94 @@ class ConferenciaService:
             "itens_abaixo_markup": sum(1 for i in itens if _num(i.get("DIF_MKP")) < -LIMITE_DIF_MKP),
         }
         status = await ConferenciaService.status_conferencias(base, [numord], usuario, tolerante=True)
+        conferidos = await ConferenciaService.itens_conferidos(base, numord, usuario, tolerante=True)
         return {
             "numord": numord, "base": base, "resumo": resumo, "itens": itens,
             "status_conferencia": status.get(numord),
+            "itens_conferidos": conferidos or {},
+            "conferencia_itens_disponivel": conferidos is not None,
         }
+
+    # ---------- Conferência item a item (tabela dbo.conferencias_entradas_itens) ----------
+
+    @staticmethod
+    async def _garantir_tabela_itens(usuario: str) -> bool:
+        """Cria a tabela de itens conferidos na primeira vez (dispensa rodar migration à mão)."""
+        global _TABELA_ITENS_OK, _ULTIMA_TENTATIVA_TABELA
+        if _TABELA_ITENS_OK:
+            return True
+        # Sem permissão para criar: não tenta de novo a cada nota aberta (só a cada 5 minutos)
+        agora = time.monotonic()
+        if agora - _ULTIMA_TENTATIVA_TABELA < 300:
+            return False
+        _ULTIMA_TENTATIVA_TABELA = agora
+        try:
+            await _consultar_app(
+                QUERIES_APP["criar_tabela_itens"], (), usuario,
+                "/conferencia-entradas/preparar-itens", is_select=False,
+            )
+            _TABELA_ITENS_OK = True
+        except HTTPException as e:
+            logger.warning(
+                "Não foi possível criar dbo.conferencias_entradas_itens "
+                f"(rode migrations/2026_12_conferencia_itens.sql): {e.detail}"
+            )
+        return _TABELA_ITENS_OK
+
+    @staticmethod
+    async def itens_conferidos(
+        base: str, numord: int, usuario: str, tolerante: bool = False,
+    ) -> Optional[Dict[str, Dict[str, Any]]]:
+        """Itens já conferidos da nota. Com `tolerante`, devolve None se o recurso estiver indisponível."""
+        if not await ConferenciaService._garantir_tabela_itens(usuario):
+            if tolerante:
+                return None
+            raise HTTPException(
+                status_code=503,
+                detail="Conferência por item indisponível: peça ao administrador para rodar a migration de itens.",
+            )
+        try:
+            linhas = await _consultar_app(
+                QUERIES_APP["itens_conferidos"], (base, numord), usuario, "/conferencia-entradas/itens-conferidos",
+            )
+        except HTTPException as e:
+            if not tolerante:
+                raise
+            logger.warning(f"Itens conferidos indisponíveis: {e.detail}")
+            return None
+        return {
+            str(l["codpro"]).strip(): {"usuario_nome": l.get("usuario_nome"), "data_hora": l.get("data_hora")}
+            for l in linhas
+        }
+
+    @staticmethod
+    async def conferir_itens(
+        numord: int, base: str, usuario: dict, codigos: List[str], conferido: bool,
+    ) -> Dict[str, Dict[str, Any]]:
+        """Marca ou desmarca itens (pelo código do produto) e devolve a lista atualizada."""
+        login = usuario.get("usuario_id") or "SISTEMA"
+        nome = usuario.get("nome") or login
+        if not await ConferenciaService._garantir_tabela_itens(nome):
+            raise HTTPException(
+                status_code=503,
+                detail="Conferência por item indisponível: peça ao administrador para rodar a migration de itens.",
+            )
+        unicos = list(dict.fromkeys(c.strip() for c in codigos if c and c.strip()))
+        for inicio in range(0, len(unicos), _LOTE_ITENS):
+            lote = unicos[inicio:inicio + _LOTE_ITENS]
+            if conferido:
+                query = QUERIES_APP["marcar_itens"].format(valores=",".join("(?)" for _ in lote))
+                params = (base, numord, login, nome, *lote, base, numord)
+            else:
+                query = QUERIES_APP["desmarcar_itens"].format(placeholders=",".join("?" * len(lote)))
+                params = (base, numord, *lote)
+            try:
+                await _consultar_app(query, params, nome, "/conferencia-entradas/conferir-itens", is_select=False)
+            except HTTPException as e:
+                # Outra pessoa marcou o mesmo item ao mesmo tempo: o resultado desejado já está gravado
+                if not ("UQ_ConfEntradasItens" in str(e.detail) or "2627" in str(e.detail)):
+                    raise
+        return await ConferenciaService.itens_conferidos(base, numord, nome) or {}
 
     @staticmethod
     async def buscar_por_numero(numero: str, base: str, usuario: str) -> Dict[str, Any]:

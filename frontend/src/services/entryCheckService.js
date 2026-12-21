@@ -39,6 +39,16 @@ export const entryCheckService = {
     await api.delete(`/conferencia-entradas/notas/${numord}/conferencia`, { params: { base } });
   },
 
+  /** Marca (ou desmarca) itens da nota como conferidos; devolve o mapa atualizado da nota */
+  conferirItens: async (numord, base = 'real', codigos = [], conferido = true) => {
+    const response = await api.post(
+      `/conferencia-entradas/notas/${numord}/itens-conferidos`,
+      { codigos, conferido },
+      { params: { base } },
+    );
+    return response.data;
+  },
+
   /** Produto por código ou descrição: { action: 'found', historico } | { action: 'select_product', produtos } */
   buscarProduto: async (termo, base = 'real', limite = 30, meses = 12) => {
     const response = await api.get('/conferencia-entradas/produtos', { params: { termo, base, limite, meses } });

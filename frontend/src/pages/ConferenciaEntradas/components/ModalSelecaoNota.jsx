@@ -6,7 +6,7 @@ export default function ModalSelecaoNota({ notas, onSelect, onClose }) {
   if (!notas?.length) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
       <div
         className="bg-[#18181b] border border-zinc-700 w-full max-w-3xl rounded-xl shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}

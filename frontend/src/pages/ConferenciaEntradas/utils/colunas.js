@@ -218,3 +218,6 @@ export function proximaOrdem(atual, chave) {
 
 // Base da conferência -> ambiente equivalente na Remarcação
 export const AMBIENTE_REMARCACAO = { real: 'demo', fiscal: 'producao' };
+
+/** Chave de um item da nota (código do produto sem espaços), usada na conferência item a item */
+export const chaveItem = (item) => String(item?.COD ?? '').trim();

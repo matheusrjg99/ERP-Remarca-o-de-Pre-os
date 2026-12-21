@@ -1,1 +1,7 @@
-Nothing should be ignored based on the provided file changes. The only modified file is a Python source file (`backend/routes/nc_routes.py`), which should not be added to .gitignore.
+__pycache__/
+*.pyc
+
+# Segredos locais (nunca versionar)
+.env
+backend/.env
+backend/.chave_secreta

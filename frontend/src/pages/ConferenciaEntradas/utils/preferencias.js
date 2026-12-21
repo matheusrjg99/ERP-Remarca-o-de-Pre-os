@@ -20,7 +20,7 @@ const AJUSTES_COLUNAS = [
   { chave: 'RS_CUSTO', depoisDe: 'RS_LISTA_UN', versao: 3 },
   { chave: 'RS_CUSTO_NOTA', depoisDe: 'RS_CUSTO', versao: 4 },
 ];
-export const VERSAO_COLUNAS = 6;
+export const VERSAO_COLUNAS = 7;
 
 // v5: colunas de custo na comparação de fornecedores, antes das de lista
 const CUSTO_FORNECEDORES = ['ultimo_custo', 'menor_custo', 'media_custo'];
@@ -121,13 +121,24 @@ export function normalizar(bruto = {}) {
               // v6: ordem (numord) ao lado do número da nota, para separar notas de mesmo número
               ? salvo.visiveis.flatMap((c) => (c === 'numnota' ? ['numnota', 'numord'] : [c]))
               : salvo?.visiveis;
-        return [t, { visiveis: normalizarVisiveis(visiveisSalvas, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
+        // v7: disponibilidade no histórico do produto, logo depois do fornecedor
+        const visiveisFinais = t === 'produto' && Array.isArray(visiveisSalvas) && versao < 7 && !visiveisSalvas.includes('disponibilidade')
+          ? visiveisSalvas.flatMap((c) => (c === 'Fornecedor' ? ['Fornecedor', 'disponibilidade'] : [c]))
+          : visiveisSalvas;
+        return [t, { visiveis: normalizarVisiveis(visiveisFinais, t), rotulos: normalizarRotulos(rotulosIniciais, t) }];
       }),
     ),
     // Painel de detalhamento (cartões) de cada visão
     indicadores: {
       nota: normalizarIndicadores(bruto.indicadores?.nota, 'nota'),
-      produto: normalizarIndicadores(bruto.indicadores?.produto, 'produto'),
+      produto: normalizarIndicadores(
+        // v7: cartão de disponibilidade no início, para quem já tinha escolhido os cartões
+        Array.isArray(bruto.indicadores?.produto) && versao < 7
+          && !bruto.indicadores.produto.some((i) => i?.chave === 'disponibilidade')
+          ? [{ chave: 'disponibilidade' }, ...bruto.indicadores.produto]
+          : bruto.indicadores?.produto,
+        'produto',
+      ),
     },
     // Largura das colunas arrastada pelo usuário em cada tabela
     larguras: normalizarLarguras(bruto.larguras),

@@ -17,7 +17,7 @@ export const COLUNAS = [
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', largura: 115, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_LISTA_ANT', rotulo: 'Ant. ÷ conv.', largura: 110, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'VAR_LISTA', rotulo: 'Var. lista', largura: 100, alinhamento: 'right', tipo: 'pct_custo' },
-  { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ICMS', rotulo: 'ICMS', largura: 90, alinhamento: 'right', tipo: 'pct' },
   { chave: 'FRETE', rotulo: 'Frete', largura: 90, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', largura: 85, alinhamento: 'right', tipo: 'moeda' },
   { chave: 'RS_VEN_REAL', rotulo: 'Venda', largura: 105, alinhamento: 'right', tipo: 'moeda' },
@@ -62,10 +62,15 @@ export const LIMITE_AUMENTO_LISTA_PADRAO = 5;
 export const custoSubiu = (item, limite) =>
   item.VAR_LISTA !== null && item.VAR_LISTA !== undefined && Number(item.VAR_LISTA) > limite;
 
-// Sempre 2 casas (R$ 5,50), inclusive no preço por unidade de estoque
+// Mesmo padrão da Remarcação:
+// - valores em reais: 2 casas, sem "R$" nas tabelas (5,50); os cartões de resumo mantêm o "R$"
+// - percentuais: 1 casa (45,3%)
+// - datas: DD/MM/AA
 const moeda = new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
+const duasCasas = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const umaCasa = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const paraNumero = (valor) => {
   const n = Number(valor);
@@ -73,30 +78,35 @@ export const paraNumero = (valor) => {
 };
 
 export const formatarMoeda = (valor) => moeda.format(paraNumero(valor));
-export const formatarPercentual = (valor) =>
-  `${paraNumero(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+export const formatarPercentual = (valor) => `${umaCasa.format(paraNumero(valor))}%`;
+/** Diferença com sinal, como na Remarcação: +2,5% / -1,0% */
+export const formatarDiferenca = (valor) => `${paraNumero(valor) > 0 ? '+' : ''}${formatarPercentual(valor)}`;
 
 export function formatarValor(valor, tipo) {
   if (valor === null || valor === undefined || valor === '') return '—';
   switch (tipo) {
     case 'moeda':
-      return formatarMoeda(valor);
+      return duasCasas.format(paraNumero(valor));
     case 'pct':
     case 'pct_diff':
     case 'pct_custo':
       return formatarPercentual(valor);
     case 'data': {
       const partes = String(valor).split('-');
-      return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(valor);
+      return partes.length === 3 ? `${partes[2].slice(0, 2)}/${partes[1]}/${partes[0].slice(-2)}` : String(valor);
     }
     case 'num':
-      return paraNumero(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return duasCasas.format(paraNumero(valor));
     case 'inteiro':
       return paraNumero(valor).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
     default:
       return String(valor);
   }
 }
+
+/** Nos cartões de resumo, valores em reais mantêm o "R$" (na tabela, não) */
+export const valorDoCartao = (valor, tipo) =>
+  tipo === 'moeda' && valor !== null && valor !== undefined && valor !== '' ? formatarMoeda(valor) : formatarValor(valor, tipo);
 
 /**
  * A ÚNICA regra de cor da linha é a disponibilidade configurada pelo usuário.
@@ -118,6 +128,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'DATA_NOTA', rotulo: 'Data', alinhamento: 'left', tipo: 'data' },
   { chave: 'nota', rotulo: 'Nota', alinhamento: 'left', tipo: 'texto' },
   { chave: 'Fornecedor', rotulo: 'Fornecedor', alinhamento: 'left', tipo: 'texto' },
+  { chave: 'disponibilidade', rotulo: 'Disponibilidade', alinhamento: 'left', tipo: 'status' },
   { chave: 'QUAN', rotulo: 'Qtd', alinhamento: 'right', tipo: 'num' },
   { chave: 'UND', rotulo: 'Un.', alinhamento: 'center', tipo: 'texto' },
   { chave: 'RS_LISTA', rotulo: 'Lista', alinhamento: 'right', tipo: 'moeda' },
@@ -125,7 +136,7 @@ export const COLUNAS_ENTRADAS = [
   { chave: 'RS_CUSTO_NOTA', rotulo: 'Custo na nota', alinhamento: 'right', tipo: 'moeda' },
   // Variação do custo na nota sobre a entrada anterior
   { chave: 'VAR_CUSTO', rotulo: 'Var. custo', alinhamento: 'right', tipo: 'pct_custo' },
-  { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'moeda' },
+  { chave: 'ICMS', rotulo: 'ICMS', alinhamento: 'right', tipo: 'pct' },
   { chave: 'FRETE', rotulo: 'Frete', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'valoripi', rotulo: 'IPI', alinhamento: 'right', tipo: 'moeda' },
   { chave: 'CONVER', rotulo: 'Conv.', alinhamento: 'right', tipo: 'num' },
@@ -206,6 +217,15 @@ export function ordenar(lista, chave, direcao) {
     return String(va).localeCompare(String(vb), 'pt-BR') * fator;
   });
 }
+
+/** Cor do texto por tipo, como na Remarcação: datas apagadas, números em cinza, descrição clara */
+export const corDoTipo = {
+  data: 'text-zinc-500',
+  moeda: 'text-zinc-400',
+  num: 'text-zinc-400',
+  inteiro: 'text-zinc-400',
+  pct: 'text-zinc-400',
+};
 
 export const alinhar = { left: 'text-left', center: 'text-center', right: 'text-right' };
 

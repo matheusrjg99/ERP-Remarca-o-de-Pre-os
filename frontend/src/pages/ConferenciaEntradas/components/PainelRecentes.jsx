@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, Inbox, RefreshCw, Settings2 } from 'lucide-react';
-import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
+import { formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo } from '../utils/colunas';
 import { CabecalhoOrdenavel, ConteudoLimitado } from './ui';
 import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
@@ -62,7 +62,7 @@ function conteudoRecente(n, coluna) {
       );
     default:
       return (
-        <td className={`px-3 py-2 whitespace-nowrap ${alinhar[coluna.alinhamento]} ${coluna.alinhamento === 'right' ? 'tabular-nums' : ''}`}>
+        <td className={`px-3 py-2 whitespace-nowrap ${alinhar[coluna.alinhamento]} ${coluna.alinhamento === 'right' ? 'tabular-nums' : ''} ${corDoTipo[coluna.tipo] || ''}`}>
           {formatarValor(n[coluna.chave], coluna.tipo)}
         </td>
       );

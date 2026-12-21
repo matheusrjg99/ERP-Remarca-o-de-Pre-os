@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
-import { CabecalhoOrdenavel, ConteudoLimitado, Variacao } from './ui';
+import { formatarValor, ordenar, alinhar, proximaOrdem, corDoTipo } from '../utils/colunas';
+import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
 import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo'];
 
-export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteAumento = 0 }) {
+export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteAumento = 0, cores = {} }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
   const { larguras, definir } = useLarguras('produto');
   const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
@@ -43,6 +43,8 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                 {colunas.map((col) => {
                   let conteudo;
                   if (col.tipo === 'pct_custo') conteudo = <Variacao valor={e[col.chave]} limite={limiteAumento} subirEhRuim />;
+                  else if (col.tipo === 'status') conteudo = <BadgeDisponibilidade valor={e[col.chave]} cores={cores} />;
+                  else if (col.tipo === 'pct_diff') conteudo = <EtiquetaDiferenca valor={e[col.chave]} />;
                   else if (col.chave === 'nota')
                     conteudo = (
                       <button
@@ -59,7 +61,7 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                       key={col.chave}
                       className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
                         NUMERICOS.includes(col.tipo) ? 'tabular-nums' : ''
-                      }`}
+                      } ${corDoTipo[col.tipo] || ''}`}
                       title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
                     >
                       <ConteudoLimitado chave={col.chave} larguras={larguras}>{conteudo}</ConteudoLimitado>

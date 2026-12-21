@@ -1,6 +1,6 @@
 import React from 'react';
 import { X, FileText } from 'lucide-react';
-import { formatarMoeda } from '../utils/colunas';
+import { formatarValor } from '../utils/colunas';
 
 export default function ModalSelecaoNota({ notas, onSelect, onClose }) {
   if (!notas?.length) return null;
@@ -41,9 +41,9 @@ export default function ModalSelecaoNota({ notas, onSelect, onClose }) {
                 >
                   <td className="p-3 font-mono text-zinc-400">{n.numord}</td>
                   <td className="p-3 font-mono">{n.numnota}</td>
-                  <td className="p-3">{n.data}</td>
+                  <td className="p-3 text-zinc-500">{String(n.data || '—').replace(/^(\d{2}\/\d{2}\/)\d{2}(\d{2})$/, '$1$2')}</td>
                   <td className="p-3 truncate max-w-[240px]" title={n.fornecedor}>{n.fornecedor || '—'}</td>
-                  <td className="p-3 text-right tabular-nums">{formatarMoeda(n.valor_total)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatarValor(n.valor_total, 'moeda')}</td>
                   <td className="p-3 text-right">
                     <button
                       onClick={() => onSelect(n.numord)}

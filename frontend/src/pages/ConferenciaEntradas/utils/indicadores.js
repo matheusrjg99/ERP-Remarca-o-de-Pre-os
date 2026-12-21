@@ -2,7 +2,9 @@
 // Cada painel tem um catálogo; o usuário escolhe quais aparecem, a ordem, o nome e as cores:
 // uma cor normal e, opcionalmente, uma cor quando o valor fica acima de um limite e outra
 // quando fica abaixo de outro.
-import { DISPONIBILIDADES, LIMITE_DIF_MKP, TAMANHO_MAXIMO_ROTULO, formatarPercentual, paraNumero } from './colunas';
+import {
+  DISPONIBILIDADES, LIMITE_DIF_MKP, TAMANHO_MAXIMO_ROTULO, corDaLinha, formatarPercentual, paraNumero,
+} from './colunas';
 
 export const COR = {
   neutro: '#f4f4f5',
@@ -88,6 +90,11 @@ export const CATALOGO = {
     })),
   ],
   produto: [
+    {
+      chave: 'disponibilidade', rotulo: 'Disponibilidade', tipo: 'status', valor: (c) => c.resumo.disponibilidade,
+      // Sem cor escolhida no cartão, usa a cor configurada para a disponibilidade
+      corPadrao: (c) => corDaLinha(c.resumo, c.cores || {}),
+    },
     { chave: 'custo_atual', rotulo: 'Custo atual', tipo: 'moeda', valor: (c) => c.resumo.custo_atual },
     { chave: 'venda_atual', rotulo: 'Venda atual', tipo: 'moeda', valor: (c) => c.resumo.venda_atual },
     {
@@ -134,7 +141,7 @@ export const PAINEIS = { nota: 'Nota fiscal', produto: 'Produto' };
 export const MAPA_INDICADORES = Object.fromEntries(
   Object.entries(CATALOGO).map(([p, lista]) => [p, Object.fromEntries(lista.map((i) => [i.chave, i]))]),
 );
-export const temRegraDeCor = (def) => def.tipo !== 'data';
+export const temRegraDeCor = (def) => !['data', 'status'].includes(def.tipo);
 
 // Padrão: os mesmos cartões e cores de antes da personalização
 export const INDICADORES_PADRAO = {
@@ -147,6 +154,7 @@ export const INDICADORES_PADRAO = {
     { chave: 'custo_subiu', alto: { limite: 0, cor: COR.vermelho } },
   ],
   produto: [
+    { chave: 'disponibilidade' },
     { chave: 'custo_atual' },
     { chave: 'venda_atual', cor: COR.azul },
     { chave: 'venda_sugerida' },
@@ -188,7 +196,7 @@ export function normalizarIndicadores(bruto, painel) {
 
 /** Cor do valor: acima do limite alto, abaixo do limite baixo, senão a cor normal */
 export function corDoIndicador(def, cfg, ctx) {
-  const base = cfg.cor || COR.neutro;
+  const base = cfg.cor || def.corPadrao?.(ctx) || COR.neutro;
   if (!temRegraDeCor(def)) return base;
   const v = num(def.cor ? def.cor.valor(ctx) : def.valor(ctx));
   if (v === null) return base;

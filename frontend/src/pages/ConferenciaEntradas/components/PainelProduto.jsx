@@ -21,7 +21,7 @@ export default function PainelProduto({
   const [verFornecedores, setVerFornecedores] = useState(false);
   const { resumo, fornecedores = [], meses_fornecedores: meses } = historico;
   const entradas = useMemo(() => comVariacoes(historico.entradas), [historico.entradas]);
-  const ctxIndicadores = { resumo, entradas };
+  const ctxIndicadores = { resumo, entradas, cores };
   const nomeArquivo = `historico_produto_${resumo.codpro}`;
 
   const pdf = () => {
@@ -91,7 +91,7 @@ export default function PainelProduto({
             <BotaoPersonalizar onClick={() => onPersonalizar('produto')} />
           </div>
         </div>
-        <TabelaEntradas entradas={entradas} colunas={colunasEntradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} />
+        <TabelaEntradas entradas={entradas} colunas={colunasEntradas} onAbrirNota={onAbrirNota} limiteAumento={limiteAumento} cores={cores} />
       </section>
 
       {verFornecedores && (

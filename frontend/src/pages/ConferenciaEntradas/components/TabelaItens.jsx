@@ -3,9 +3,9 @@ import React, {
 } from 'react';
 import { CheckCircle2, Circle, TrendingUp } from 'lucide-react';
 import {
-  formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu, chaveItem,
+  formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu, chaveItem, corDoTipo,
 } from '../utils/colunas';
-import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, Variacao } from './ui';
+import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, EtiquetaDiferenca, Variacao } from './ui';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 import { estiloLarguras, useLarguras } from '../utils/larguras';
 
@@ -53,7 +53,7 @@ function quantasFixas(colunas) {
 
 function renderizar(item, col, { cores, limiteAumento, podeAbrir, aoAbrir }) {
   const valor = item[col.chave];
-  if (col.tipo === 'pct_diff') return <Variacao valor={valor} />;
+  if (col.tipo === 'pct_diff') return <EtiquetaDiferenca valor={valor} />;
   if (col.tipo === 'pct_custo') return <Variacao valor={valor} limite={limiteAumento} subirEhRuim />;
   if (col.tipo === 'status') return <BadgeDisponibilidade valor={valor} cores={cores} />;
   if (col.chave === 'COD' && podeAbrir)
@@ -175,7 +175,7 @@ const LinhaItem = memo(function LinhaItem({
             style={comFaixa(f.style, nUtil + ci)}
             className={`px-3 py-2 whitespace-nowrap ${alinhar[col.alinhamento]} ${
               NUMERICOS.includes(col.tipo) ? 'tabular-nums' : ''
-            } ${col.chave === 'DESCRICAO' ? 'text-zinc-100' : ''} ${f.className}`}
+            } ${col.chave === 'DESCRICAO' ? 'text-zinc-200' : col.chave === 'COD' ? 'font-mono text-zinc-400' : corDoTipo[col.tipo] || ''} ${f.className}`}
             title={col.chave === 'DESCRICAO' ? item.DESCRICAO : undefined}
           >
             <ConteudoLimitado chave={col.chave} larguras={larguras}>{renderizar(item, col, ctx)}</ConteudoLimitado>

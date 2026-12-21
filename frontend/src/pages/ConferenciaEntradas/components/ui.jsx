@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowUp, ArrowDown, ChevronsUpDown, Settings2, SlidersHorizontal } from 'lucide-react';
-import { LIMITE_DIF_MKP, formatarValor, corDaLinha, alinhar } from '../utils/colunas';
+import { LIMITE_DIF_MKP, formatarValor, formatarDiferenca, corDaLinha, alinhar } from '../utils/colunas';
 import { escalaDe } from '@/hooks/useTamanhoFonte';
 import { LARGURA_MAXIMA, LARGURA_MINIMA, estiloCabecalho, estiloConteudo, variavelLargura } from '../utils/larguras';
 
@@ -62,6 +62,21 @@ export function Variacao({ valor, limite = LIMITE_DIF_MKP, subirEhRuim = false }
   if (v > limite) return <span className={subirEhRuim ? ruim : bom}>▲ {texto}</span>;
   if (v < -limite) return <span className={subirEhRuim ? bom : ruim}>▼ {texto}</span>;
   return <span className="text-zinc-400">{texto}</span>;
+}
+
+/** Diferença de markup em etiqueta, como na Remarcação: verde se ≥ 0, vermelha se negativa */
+export function EtiquetaDiferenca({ valor }) {
+  if (valor === null || valor === undefined || valor === '') return <span className="text-zinc-600">—</span>;
+  const negativo = Number(valor) < 0;
+  return (
+    <span
+      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide tabular-nums ${
+        negativo ? 'bg-rose-500/10 text-rose-400' : 'bg-emerald-500/10 text-emerald-400'
+      }`}
+    >
+      {formatarDiferenca(valor)}
+    </span>
+  );
 }
 
 /** Cabeçalho de coluna clicável para ordenar */

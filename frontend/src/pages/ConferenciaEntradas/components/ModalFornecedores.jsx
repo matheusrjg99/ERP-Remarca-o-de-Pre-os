@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { List, Table2, Trophy, X } from 'lucide-react';
-import { formatarMoeda, formatarPercentual, formatarValor } from '../utils/colunas';
+import { corDoTipo, formatarMoeda, formatarPercentual, formatarValor } from '../utils/colunas';
 import { AlcaLargura, BotaoPersonalizar, ConteudoLimitado } from './ui';
 import { estiloCabecalho, estiloLarguras, useLarguras } from '../utils/larguras';
 
@@ -119,7 +119,7 @@ function TabelaCompleta({ linhas, colunas, chave, melhor }) {
                   key={col.chave}
                   className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
                     'whitespace-nowrap'
-                  } ${col.chave === chave && eMelhor ? 'text-emerald-400 font-medium' : ''}`}
+                  } ${col.chave === chave && eMelhor ? 'text-emerald-400 font-medium' : corDoTipo[col.tipo] || ''}`}
                   title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
                 >
                   <ConteudoLimitado chave={col.chave} larguras={larguras}>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatarValor } from '../utils/colunas';
+import { valorDoCartao } from '../utils/colunas';
 import { MAPA_INDICADORES, corDoIndicador } from '../utils/indicadores';
 import { Kpi } from './ui';
 
@@ -23,7 +23,7 @@ export default function PainelIndicadores({ painel, config, ctx, filtro, onFiltr
             <Kpi
               key={cfg.chave}
               rotulo={cfg.rotulo || def.rotulo}
-              valor={formatarValor(def.valor(ctx), def.tipo)}
+              valor={valorDoCartao(def.valor(ctx), def.tipo)}
               detalhe={def.detalhe?.(ctx) || undefined}
               cor={corDoIndicador(def, cfg, ctx)}
               onClick={filtravel ? () => onFiltro(def.filtro) : undefined}

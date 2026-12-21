@@ -7,8 +7,56 @@ from fastapi.security import OAuth2PasswordBearer
 from typing import List, Optional
 import logging
 
+import os
+import secrets
+import time
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # sem python-dotenv: vale só o ambiente do sistema
+    load_dotenv = None
+
+_PASTA_BACKEND = Path(__file__).resolve().parent.parent
+_ARQUIVO_CHAVE = _PASTA_BACKEND / ".chave_secreta"
+# Valores que já foram publicados no repositório: nunca servem como chave
+_CHAVES_PUBLICAS = {
+    "",
+    "chave_secreta_provisoria_mudar_depois",
+    "sua_chave_secreta_muito_segura_aqui",
+}
+
+
+def _carregar_chave_secreta() -> str:
+    """
+    Chave que assina os acessos (JWT). Ordem:
+    1. SECRET_KEY do .env ou do ambiente, se não for um valor de exemplo;
+    2. arquivo backend/.chave_secreta (criado sozinho na primeira vez, fora do git).
+    Assim o sistema sobe sem configuração e a chave não fica no código.
+    """
+    if load_dotenv:
+        load_dotenv(_PASTA_BACKEND / ".env")
+    chave = os.getenv("SECRET_KEY", "").strip()
+    if chave not in _CHAVES_PUBLICAS:
+        return chave
+    try:
+        # Criação exclusiva: com vários processos subindo juntos, só um grava
+        fd = os.open(_ARQUIVO_CHAVE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as arquivo:
+            arquivo.write(secrets.token_urlsafe(48))
+    except FileExistsError:
+        pass
+    except OSError as erro:
+        logging.warning(f"Não foi possível gravar {_ARQUIVO_CHAVE} ({erro}); chave válida até reiniciar.")
+        return secrets.token_urlsafe(48)
+    chave = _ARQUIVO_CHAVE.read_text().strip()
+    if len(chave) < 32:
+        raise RuntimeError(f"Arquivo {_ARQUIVO_CHAVE} inválido: apague-o para gerar outro.")
+    return chave
+
+
 # Configurações de Segurança
-SECRET_KEY = "chave_secreta_provisoria_mudar_depois"
+SECRET_KEY = _carregar_chave_secreta()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 1440
 
@@ -128,23 +176,23 @@ def requer_permissao(*permissoes_necessarias: str):
         username = current_user.get("nome", "desconhecido")
         
         # LOG: Entrada da verificação
-        logging.warning(f"[DEBUG PERMISSAO] Usuário: {username} | Cargo: {cargo}")
-        logging.warning(f"[DEBUG PERMISSAO] Permissões requeridas: {permissoes_necessarias}")
-        logging.warning(f"[DEBUG PERMISSAO] Permissões do usuário: {permissoes_usuario}")
+        logging.debug(f"[DEBUG PERMISSAO] Usuário: {username} | Cargo: {cargo}")
+        logging.debug(f"[DEBUG PERMISSAO] Permissões requeridas: {permissoes_necessarias}")
+        logging.debug(f"[DEBUG PERMISSAO] Permissões do usuário: {permissoes_usuario}")
         
         # Admin total (cargos especiais) tem acesso a tudo
         if cargo in ["Administrador", "TI"] or "admin_total" in permissoes_usuario:
-            logging.warning(f"[DEBUG PERMISSAO] Acesso concedido (ADMIN/CARGO ESPECIAL)")
+            logging.debug(f"[DEBUG PERMISSAO] Acesso concedido (ADMIN/CARGO ESPECIAL)")
             return current_user
         
         # Verifica cada permissão necessária (OR lógico)
         for permissao_necessaria in permissoes_necessarias:
             tem_permissao = verificar_hierarquia_permissao(permissao_necessaria, permissoes_usuario)
             
-            logging.warning(f"[DEBUG PERMISSAO] Verificando '{permissao_necessaria}': {tem_permissao}")
+            logging.debug(f"[DEBUG PERMISSAO] Verificando '{permissao_necessaria}': {tem_permissao}")
             
             if tem_permissao:
-                logging.warning(f"[DEBUG PERMISSAO] Acesso concedido para {username} via '{permissao_necessaria}'")
+                logging.debug(f"[DEBUG PERMISSAO] Acesso concedido para {username} via '{permissao_necessaria}'")
                 return current_user
         
         # Se nenhuma permissão foi satisfeita
@@ -156,6 +204,32 @@ def requer_permissao(*permissoes_necessarias: str):
         )
     
     return verificar
+
+
+_CACHE_USUARIO_ATIVO: dict = {}  # login -> (ativo, instante da consulta)
+_VALIDADE_CACHE_ATIVO = 60  # segundos
+
+
+async def _usuario_ativo(login: str) -> bool:
+    """Confere no banco se o login ainda está ativo (resultado guardado por 1 minuto).
+    Se o banco não responder, não derruba quem já entrou."""
+    agora = time.monotonic()
+    guardado = _CACHE_USUARIO_ATIVO.get(login)
+    if guardado and agora - guardado[1] < _VALIDADE_CACHE_ATIVO:
+        return guardado[0]
+    from database import executar_query
+    resultado = await executar_query(
+        banco="Bddemo",
+        query="SELECT ativo FROM API_USUARIOS WHERE login = ?",
+        params=(login,),
+        usuario="SISTEMA",
+        endpoint="/auth/verificacao",
+    )
+    if not isinstance(resultado, list):
+        return True
+    ativo = bool(resultado and resultado[0].get("ativo"))
+    _CACHE_USUARIO_ATIVO[login] = (ativo, agora)
+    return ativo
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
@@ -176,17 +250,17 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         
         # LOG: Payload completo do token
-        logging.warning(f"[DEBUG TOKEN] Payload completo: {payload}")
+        logging.debug(f"[DEBUG TOKEN] Payload completo: {payload}")
         
         usuario_id = payload.get("sub")
         
         # LOG: Detalhes do payload
-        logging.warning(f"[DEBUG TOKEN] 'sub' (usuario_id): {usuario_id}")
-        logging.warning(f"[DEBUG TOKEN] Tipo de 'sub': {type(usuario_id)}")
-        logging.warning(f"[DEBUG TOKEN] 'nome': {payload.get('nome')}")
-        logging.warning(f"[DEBUG TOKEN] 'email': {payload.get('email')}")
-        logging.warning(f"[DEBUG TOKEN] 'cargo': {payload.get('cargo')}")
-        logging.warning(f"[DEBUG TOKEN] 'permissoes': {payload.get('permissoes', [])}")
+        logging.debug(f"[DEBUG TOKEN] 'sub' (usuario_id): {usuario_id}")
+        logging.debug(f"[DEBUG TOKEN] Tipo de 'sub': {type(usuario_id)}")
+        logging.debug(f"[DEBUG TOKEN] 'nome': {payload.get('nome')}")
+        logging.debug(f"[DEBUG TOKEN] 'email': {payload.get('email')}")
+        logging.debug(f"[DEBUG TOKEN] 'cargo': {payload.get('cargo')}")
+        logging.debug(f"[DEBUG TOKEN] 'permissoes': {payload.get('permissoes', [])}")
         
         if usuario_id is None:
             logging.error("[DEBUG TOKEN] 'sub' é None - token inválido")
@@ -195,6 +269,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
         logging.error("[DEBUG TOKEN] JWTError ao decodificar token")
         raise credentials_exception
     
+    # Usuário desativado perde o acesso em até 1 minuto, sem esperar o acesso expirar
+    if not await _usuario_ativo(str(usuario_id)):
+        raise credentials_exception
+
     # LOG: Dados retornados
     user_data = {
         "usuario_id": payload.get("sub"),
@@ -204,7 +282,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
         "permissoes": payload.get("permissoes", []),
     }
     
-    logging.warning(f"[DEBUG TOKEN] Retornando usuário: {user_data}")
+    logging.debug(f"[DEBUG TOKEN] Retornando usuário: {user_data}")
     
     return user_data
 
@@ -227,7 +305,7 @@ async def get_current_user_with_db(token: str = Depends(oauth2_scheme), db=None)
         usuario_id = payload.get("sub")
         login = payload.get("sub")  # Assume que 'sub' é o login
         
-        logging.warning(f"[DEBUG TOKEN DB] 'sub': {usuario_id} | login: {login}")
+        logging.debug(f"[DEBUG TOKEN DB] 'sub': {usuario_id} | login: {login}")
         
         if usuario_id is None and login is None:
             raise credentials_exception
@@ -324,16 +402,13 @@ async def obter_permissoes_usuario(login: str) -> list:
         )
         
         if not resultado_usuario or isinstance(resultado_usuario, dict) or len(resultado_usuario) == 0:
-            print(f"DEBUG: Usuário '{login}' não encontrado ou inativo")
             return []
         
         usuario_info = resultado_usuario[0]
         cargo_id = usuario_info.get('cargo_id')
         
-        print(f"DEBUG: Usuário '{login}' - cargo_id={cargo_id}")
         
         if cargo_id is None:
-            print(f"DEBUG: Usuário '{login}' não tem cargo atribuído (cargo_id=None)")
             return []
         
         # Verifica se o cargo está ativo
@@ -351,10 +426,8 @@ async def obter_permissoes_usuario(login: str) -> list:
         )
         
         if not resultado_cargo or isinstance(resultado_cargo, dict) or len(resultado_cargo) == 0:
-            print(f"DEBUG: Cargo {cargo_id} do usuário '{login}' está inativo ou não existe")
             return []
         
-        print(f"DEBUG: Cargo ativo confirmado para usuário '{login}'")
         
         # Query otimizada: busca permissões do cargo ativo
         query = """
@@ -375,7 +448,6 @@ async def obter_permissoes_usuario(login: str) -> list:
             endpoint="/auth/permissoes"
         )
         
-        print(f"DEBUG: Permissões brutas do banco para {login} (cargo_id={cargo_id}): {resultado}")
         
         if not resultado or isinstance(resultado, dict):
             return []
@@ -388,11 +460,9 @@ async def obter_permissoes_usuario(login: str) -> list:
                 permissoes.append(codigo.strip())
         
         permissoes_finais = list(set(permissoes))  # Remove duplicatas extras
-        print(f"DEBUG: Permissões finais para {login}: {permissoes_finais}")
         return permissoes_finais
         
     except Exception as e:
-        print(f"Erro ao buscar permissões para {login}: {e}")
         import traceback
         traceback.print_exc()
         return []

@@ -61,7 +61,7 @@ class Scripts:
                 SELECT TOP 1 *
                 FROM ITNFENTCAD i 
                 WHERE i.codpro = r.codpro 
-                AND i.serie NOT LIKE '%dv%'
+                AND UPPER(LTRIM(ISNULL(i.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
                 ORDER BY i.dtcheg DESC
             ) i
             INNER JOIN NFENTRACAD nf ON i.numord = nf.numord
@@ -72,7 +72,9 @@ class Scripts:
             SELECT 
                 r.codpro,
                 CR.VALOR AS icms_valor,
-                NMR.NUMORD
+                NMR.NUMORD,
+                -- Garante um valor só por produto (a pesquisa pode ter mais de um registro do tipo)
+                ROW_NUMBER() OVER (PARTITION BY r.codpro ORDER BY CR.RTIPOPESQUISA) AS ordem
             FROM produtos_calculados r
             CROSS APPLY (
                 SELECT TOP 1 *
@@ -90,7 +92,9 @@ class Scripts:
             SELECT 
                 r.codpro,
                 CR.VALOR AS frete_valor,
-                NMR.NUMORD
+                NMR.NUMORD,
+                -- Frete tem dois tipos (2796133 e 2796136): um valor só por produto, para não duplicar a linha
+                ROW_NUMBER() OVER (PARTITION BY r.codpro ORDER BY CR.RTIPOPESQUISA) AS ordem
             FROM produtos_calculados r
             CROSS APPLY (
                 SELECT TOP 1 *
@@ -115,6 +119,9 @@ class Scripts:
             
             -- ICMS (prioriza pesquisa, fallback para nota)
             CAST(COALESCE(icms.icms_valor, nr.valor_calculado, 0) AS DECIMAL(18,2)) AS ICMS,
+            -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+            CASE WHEN icms.icms_valor IS NOT NULL THEN 'pct'
+                 WHEN nr.valor_calculado IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
             
             -- FRETE
             CAST(ISNULL(fr.frete_valor, 0) AS DECIMAL(18,2)) AS FRETE,
@@ -133,8 +140,8 @@ class Scripts:
 
         FROM produtos_calculados r
         LEFT JOIN NotaMaisRecente nr ON r.codpro = nr.codpro
-        LEFT JOIN ICMSMaisRecente icms ON r.codpro = icms.codpro AND icms.NUMORD = nr.NUMORD
-        LEFT JOIN FreteMaisRecente fr ON r.codpro = fr.codpro AND fr.NUMORD = nr.NUMORD;
+        LEFT JOIN ICMSMaisRecente icms ON r.codpro = icms.codpro AND icms.NUMORD = nr.NUMORD AND icms.ordem = 1
+        LEFT JOIN FreteMaisRecente fr ON r.codpro = fr.codpro AND fr.NUMORD = nr.NUMORD AND fr.ordem = 1;
         """,
 
         'consulta_nota': """
@@ -160,6 +167,15 @@ class Scripts:
                     a.valsubstri / NULLIF(a.quant, 0)
                 ) AS DECIMAL(18,2)
             ) AS ICMS,
+            -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+            CASE WHEN EXISTS (
+                    SELECT 1 FROM PESQUISA_R PR
+                    INNER JOIN COMPOSICAO_R CR ON PR.oid = CR.RPESQUISA
+                    WHERE PR.CODIGOEXTERNO = a.codpro
+                    AND CR.RTIPOPESQUISA = '3035525'
+                    AND PR.numord = a.numord
+                    AND CR.VALOR IS NOT NULL) THEN 'pct'
+                 WHEN a.valsubstri / NULLIF(a.quant, 0) IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
             
             -- FRETE
             CAST(
@@ -204,6 +220,7 @@ class Scripts:
         INNER JOIN complementoproduto c ON b.codpro = c.codpro
         INNER JOIN NFENTRACAD nf ON a.numord = nf.numord
         WHERE a.numord = ?
+          AND UPPER(LTRIM(ISNULL(a.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
         ORDER BY b.precocomp;
         """,
 
@@ -216,6 +233,9 @@ class Scripts:
             FROM NFENTRACAD nf 
             LEFT JOIN FORNECECAD f ON nf.codfor = f.oid 
             WHERE nf.numnota = ?
+              -- ignora devoluções (série DV...)
+              AND EXISTS (SELECT 1 FROM ITNFENTCAD x WHERE x.numord = nf.numord
+                          AND UPPER(LTRIM(ISNULL(x.serie, ''))) NOT LIKE 'DV%')
         """,
 
         'buscar_notas_produto': """
@@ -333,7 +353,7 @@ class Scripts:
             SELECT TOP 1 *
             FROM ITNFENTCAD i 
             WHERE i.codpro = r.COD 
-            AND i.serie NOT LIKE '%dv%'
+            AND UPPER(LTRIM(ISNULL(i.serie, ''))) NOT LIKE 'DV%'  -- ignora devoluções (série DV...)
             ORDER BY i.dtcheg DESC
         ) i
         INNER JOIN NFENTRACAD nf ON i.numord = nf.numord
@@ -343,7 +363,8 @@ class Scripts:
         SELECT 
             r.COD,
             COMPOSICAO_R.VALOR AS icms_valor,
-            NMR.NUMORD
+            NMR.NUMORD,
+            ROW_NUMBER() OVER (PARTITION BY r.COD ORDER BY COMPOSICAO_R.RTIPOPESQUISA) AS ordem
         FROM produtos_com_divergencia r
         CROSS APPLY (
             SELECT TOP 1 *
@@ -365,14 +386,17 @@ class Scripts:
         r.UND,
         CAST(ISNULL(r.P_LISTA, 0) AS DECIMAL(18,2)) AS P_LISTA,
         CAST(ISNULL(icms.icms_valor, NMR.valor_calculado) AS DECIMAL(18,2)) AS ICMS,
+        -- Origem do ICMS: 'pct' = alíquota da pesquisa (%); 'valor' = ICMS-ST da nota em R$ por unidade
+        CASE WHEN icms.icms_valor IS NOT NULL THEN 'pct'
+             WHEN NMR.valor_calculado IS NOT NULL THEN 'valor' END AS ICMS_TIPO,
         CAST(ISNULL((
             SELECT TOP 1 CR.VALOR 
             FROM PESQUISA_R PR
             INNER JOIN COMPOSICAO_R CR ON PR.oid = CR.RPESQUISA
             WHERE PR.CODIGOEXTERNO = r.COD
             AND CR.RTIPOPESQUISA IN ('2796133', '2796136')
-            AND PR.oid = NMR.NUMORD  -- CORRIGIDO: RPESQUISA -> oid
-            ORDER BY PR.oid DESC
+            AND PR.numord = NMR.NUMORD  -- pesquisa da nota mais recente (antes comparava PR.oid com o numord e nunca achava)
+            ORDER BY PR.criadoem DESC
         ), 0) AS DECIMAL(18,2)) AS FRETE,
         nmr.valoripi,
         CAST(r.P_CUSTO AS DECIMAL(18,4)) AS P_CUSTO,
@@ -384,7 +408,7 @@ class Scripts:
         CAST(r.CONV AS DECIMAL(18,2)) AS CONVER
     FROM produtos_com_divergencia r
     LEFT JOIN NotaMaisRecente NMR ON r.COD = NMR.codpro
-    LEFT JOIN ICMSMaisRecente icms ON r.COD = icms.COD AND icms.NUMORD = NMR.NUMORD
+    LEFT JOIN ICMSMaisRecente icms ON r.COD = icms.COD AND icms.NUMORD = NMR.NUMORD AND icms.ordem = 1
     ORDER BY DIF_MKP DESC;
     """,
     }

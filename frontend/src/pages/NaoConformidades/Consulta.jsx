@@ -6,6 +6,7 @@ import MinhaComissaoBar from "./MinhaComissaoBar"; // ADICIONADO
 import Can from '../../components/Can';
 import { nonConformitiesService } from '@/services';
 import { usePermissions } from '@/hooks/usePermissions';
+import { error as logError } from '@/utils/logger';
 
 const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colaboradores }) => {
   const mesesNomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -76,10 +77,10 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
         setDeletando(true);
         await nonConformitiesService.delete(id);
         buscarRegistros();
-      } catch (error) {
-        console.error("Erro ao excluir:", error);
+      } catch (err) {
+        logError("Erro ao excluir:", err);
         
-        if (error?.response?.status === 403) {
+        if (err?.response?.status === 403) {
           alert("Você não tem permissão para excluir este registro.");
         } else {
           alert("Falha ao excluir registro.");
@@ -128,7 +129,7 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
       <div className="w-full h-full flex flex-col animate-in fade-in duration-500">
         
         {/* MINHA COMISSÃO BAR - ADICIONADO AQUI */}
-        <MinhaComissaoBar mes={mes} ano={ano} />
+        <MinhaComissaoBar mes={mes} ano={ano} atualizarEm={registros} />
         
         {/* HEADER: RESUMO (ESQUERDA) E FILTROS (DIREITA) */}
         <div className="flex flex-col lg:flex-row justify-between items-center gap-4 mb-6 bg-[#09090b] p-5 rounded-2xl border border-zinc-800/50 shadow-sm">
@@ -256,6 +257,11 @@ const Consulta = ({ registros, buscarRegistros, mes, setMes, ano, setAno, colabo
                         
                         {/* OCORRÊNCIA */}
                         <td className="px-6 py-5">
+                          {reg.auto_delacao && (
+                            <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md mb-1.5">
+                              Auto-delação
+                            </span>
+                          )}
                           <p className="text-[15px] text-white font-semibold leading-relaxed group-hover:drop-shadow-[0_0_1px_rgba(255,255,255,0.5)] transition-all">
                             {reg.descricao}
                           </p>

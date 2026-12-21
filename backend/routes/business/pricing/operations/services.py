@@ -70,7 +70,8 @@ class OperationsService:
             is_select=False
         )
         
-        return bool(sucesso)
+        # executar_query devolve {'erro': ...} quando falha, e bool disso é True
+        return sucesso is True
     
     @staticmethod
     async def atualizar_markup(

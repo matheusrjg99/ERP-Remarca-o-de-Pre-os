@@ -5,7 +5,7 @@ Módulo Core: Responsável pela definição de endpoints e injeção de dependê
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
-from auth.seguranca import obter_permissoes_usuario, SECRET_KEY, ALGORITHM
+from auth.seguranca import obter_permissoes_usuario, get_current_user, SECRET_KEY, ALGORITHM
 from .schemas import LoginData, Token, UsuarioInfo, UsuarioSistema
 from .services import AuthService
 
@@ -51,7 +51,7 @@ async def login_compat(dados: LoginData):
 
 
 @router.get("/usuarios", response_model=list[UsuarioSistema])
-async def listar_usuarios_sistema():
+async def listar_usuarios_sistema(_usuario: dict = Depends(get_current_user)):
     """
     Lista todos usuários do sistema para vinculação com colaboradores.
     Endpoint: /auth/usuarios

@@ -1,1 +1,7 @@
-(frontend/src/components/UserAvatar.jsx is a source file, and there are no build artifacts, dependencies, or temporary files in the changes, so no .gitignore rules are needed)
+__pycache__/
+*.pyc
+
+# Segredos locais (nunca versionar)
+.env
+backend/.env
+backend/.chave_secreta

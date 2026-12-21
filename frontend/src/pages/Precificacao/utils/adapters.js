@@ -1,4 +1,5 @@
 import { toFloat, round1 } from './calculations';
+import { debug } from '@/utils/logger';
 
 // Este é o ÚNICO lugar do sistema inteiro que precisa saber os nomes das colunas do banco de dados.
 export const adaptarProdutoDeEntrada = (p) => {
@@ -11,6 +12,8 @@ export const adaptarProdutoDeEntrada = (p) => {
     unidade: p.UND || '-',
     lista: toFloat(p.P_LISTA || p.RS_LISTA),
     icms: toFloat(p.ICMS),
+    // Origem do ICMS: 'pct' (alíquota da pesquisa) ou 'valor' (ICMS-ST da nota, R$ por unidade); null = sem ICMS
+    icmsTipo: p.ICMS_TIPO === undefined ? 'pct' : p.ICMS_TIPO,
     valoripi: toFloat(p.valoripi || p.VALORIPI),
     frete: toFloat(p.FRETE),
     custo: toFloat(p.P_CUSTO || p.RS_CUSTO),
@@ -26,7 +29,7 @@ export const adaptarProdutoDeEntrada = (p) => {
     markupEditado: false
   };
   
-  console.log('📥 [adaptarProdutoDeEntrada] Produto adaptado:', {
+  debug('[adaptarProdutoDeEntrada] Produto adaptado:', {
     id: produto.id,
     custo: produto.custo,
     markup: produto.markup,

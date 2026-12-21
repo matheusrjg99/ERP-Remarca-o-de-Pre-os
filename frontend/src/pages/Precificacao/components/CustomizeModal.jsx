@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { escalaDe } from '@/hooks/useTamanhoFonte';
 
 export default function CustomizeModal({ isOpen, onClose, colunas, preferencias, onAtualizarPreferencias }) {
   // Inicializamos com 'custo', mas agora permitimos selecionar o cabeçalho
@@ -31,7 +32,7 @@ export default function CustomizeModal({ isOpen, onClose, colunas, preferencias,
 
 
   useEffect(() => {
-    if (isOpen) setPosition(pos => ({ ...pos, y: window.innerHeight * 0.1 }));
+    if (isOpen) setPosition(pos => ({ ...pos, y: (window.innerHeight * 0.1) / escalaDe(modalRef.current || document.body) }));
   }, [isOpen]);
 
   const handleMouseDown = (e) => {
@@ -44,7 +45,9 @@ export default function CustomizeModal({ isOpen, onClose, colunas, preferencias,
 
   const handleMouseMove = (e) => {
     e.preventDefault();
-    setPosition({ x: e.clientX - offsetRef.current.x, y: e.clientY - offsetRef.current.y });
+    // Com a letra ampliada (zoom), o mouse está em px da tela e a posição em px do CSS
+    const escala = escalaDe(modalRef.current);
+    setPosition({ x: (e.clientX - offsetRef.current.x) / escala, y: (e.clientY - offsetRef.current.y) / escala });
   };
 
   const handleMouseUp = () => {
@@ -118,7 +121,7 @@ export default function CustomizeModal({ isOpen, onClose, colunas, preferencias,
       <div 
         ref={modalRef}
         style={{ left: `${position.x}px`, top: `${position.y}px`, position: 'fixed', width: '380px' }}
-        className="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden pointer-events-auto flex flex-col max-h-[85vh]"
+        className="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden pointer-events-auto flex flex-col max-h-[calc(85vh/var(--escala,1))]"
       >
         {/* Header do Modal */}
         <div onMouseDown={handleMouseDown} className="bg-zinc-800/60 px-4 py-3 border-b border-zinc-700 flex justify-between items-center cursor-move">

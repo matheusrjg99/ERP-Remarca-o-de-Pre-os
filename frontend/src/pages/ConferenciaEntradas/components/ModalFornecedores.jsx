@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { List, Table2, Trophy, X } from 'lucide-react';
 import { formatarMoeda, formatarPercentual, formatarValor } from '../utils/colunas';
-import { BotaoPersonalizar } from './ui';
+import { AlcaLargura, BotaoPersonalizar, ConteudoLimitado } from './ui';
+import { estiloCabecalho, estiloLarguras, useLarguras } from '../utils/larguras';
 
 const MESES = [6, 12, 24];
 
@@ -84,18 +85,26 @@ function Linha({ f, c, posicao, melhor, maiorDiferenca }) {
 
 /** Tabela completa, com as colunas do Personalizar */
 function TabelaCompleta({ linhas, colunas, chave, melhor }) {
+  const { larguras, definir } = useLarguras('fornecedores');
   return (
-    <table className="w-full text-[13px] text-zinc-300 border-collapse">
+    <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%', ...estiloLarguras(larguras) }}>
       <thead className="sticky top-0 bg-zinc-900 z-10">
         <tr className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
           {colunas.map((col, i) => (
             <th
               key={col.chave}
-              className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2.5 border-b border-zinc-800 whitespace-nowrap ${
+              style={estiloCabecalho(col.chave, larguras[col.chave])}
+              className={`relative ${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2.5 border-b border-zinc-800 whitespace-nowrap ${
                 col.alinhamento === 'right' ? 'text-right' : 'text-left'
               } ${col.chave === chave ? 'text-zinc-200' : ''}`}
             >
-              {col.rotulo}
+              <ConteudoLimitado chave={col.chave} larguras={larguras}>{col.rotulo}</ConteudoLimitado>
+              <AlcaLargura
+                chave={col.chave}
+                rotulo={col.rotulo}
+                larguraSalva={larguras[col.chave]}
+                onLargura={(px) => definir(col.chave, px)}
+              />
             </th>
           ))}
         </tr>
@@ -109,13 +118,13 @@ function TabelaCompleta({ linhas, colunas, chave, melhor }) {
                 <td
                   key={col.chave}
                   className={`${i === 0 ? 'pl-5 pr-3' : 'px-3'} py-2 ${col.alinhamento === 'right' ? 'text-right tabular-nums' : ''} ${
-                    col.chave === 'fornecedor' ? '' : 'whitespace-nowrap'
+                    'whitespace-nowrap'
                   } ${col.chave === chave && eMelhor ? 'text-emerald-400 font-medium' : ''}`}
                   title={col.chave === 'fornecedor' ? f.fornecedor : undefined}
                 >
-                  {col.chave === 'fornecedor'
-                    ? <span className="block max-w-[260px] truncate">{formatarValor(f[col.chave], col.tipo)}</span>
-                    : formatarValor(f[col.chave], col.tipo)}
+                  <ConteudoLimitado chave={col.chave} larguras={larguras}>
+                    {formatarValor(f[col.chave], col.tipo)}
+                  </ConteudoLimitado>
                 </td>
               ))}
             </tr>

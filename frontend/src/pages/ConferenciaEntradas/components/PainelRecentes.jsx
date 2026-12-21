@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, Inbox, RefreshCw, Settings2 } from 'lucide-react';
 import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
-import { CabecalhoOrdenavel } from './ui';
+import { CabecalhoOrdenavel, ConteudoLimitado } from './ui';
+import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const PERIODOS = [3, 7, 15, 30];
@@ -13,7 +14,17 @@ const FILTROS = [
   { id: 'todas', rotulo: 'Todas', teste: () => true },
 ];
 
-function CelulaRecente({ nota: n, coluna }) {
+function CelulaRecente({ nota, coluna, larguras }) {
+  const td = conteudoRecente(nota, coluna);
+  if (larguras[coluna.chave] == null) return td;
+  return React.cloneElement(
+    td,
+    {},
+    <ConteudoLimitado chave={coluna.chave} larguras={larguras}>{td.props.children}</ConteudoLimitado>,
+  );
+}
+
+function conteudoRecente(n, coluna) {
   switch (coluna.chave) {
     case 'numnota':
       return <td className="px-3 py-2 font-mono text-blue-400/90">{n.numnota}</td>;
@@ -21,7 +32,7 @@ function CelulaRecente({ nota: n, coluna }) {
       // A chave da nota: separa notas diferentes com o mesmo número
       return <td className="px-3 py-2 font-mono text-zinc-500">{n.numord}</td>;
     case 'fornecedor':
-      return <td className="px-3 py-2" title={n.fornecedor}><span className="block max-w-[320px] truncate">{n.fornecedor || '—'}</span></td>;
+      return <td className="px-3 py-2 whitespace-nowrap" title={n.fornecedor}>{n.fornecedor || '—'}</td>;
     case 'itens_abaixo_markup':
       return (
         <td className={`px-3 py-2 text-right tabular-nums ${n.itens_abaixo_markup ? 'text-rose-400 font-medium' : 'text-zinc-600'}`}>
@@ -61,6 +72,7 @@ function CelulaRecente({ nota: n, coluna }) {
 export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAtualizar, onAbrirNota, onPersonalizar, carregando }) {
   const [filtro, setFiltro] = useState('pendentes');
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
+  const { larguras, definir } = useLarguras('recentes');
 
   const contagem = useMemo(
     () => Object.fromEntries(FILTROS.map((f) => [f.id, notas.filter(f.teste).length])),
@@ -134,11 +146,18 @@ export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAt
         </div>
       ) : (
         <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
-          <table className="w-full text-[13px] text-zinc-300 border-collapse">
+          <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%', ...estiloLarguras(larguras) }}>
             <thead className="sticky top-0 z-10 bg-zinc-900">
               <tr>
                 {colunas.map((c) => (
-                  <CabecalhoOrdenavel key={c.chave} coluna={c} ordem={ordem} onOrdenar={(k) => setOrdem((o) => proximaOrdem(o, k))} />
+                  <CabecalhoOrdenavel
+                    key={c.chave}
+                    coluna={c}
+                    ordem={ordem}
+                    onOrdenar={(k) => setOrdem((o) => proximaOrdem(o, k))}
+                    larguraSalva={larguras[c.chave]}
+                    onLargura={(px) => definir(c.chave, px)}
+                  />
                 ))}
               </tr>
             </thead>
@@ -152,7 +171,7 @@ export default function PainelRecentes({ notas, colunas, dias, onMudarDias, onAt
                   }`}
                 >
                   {colunas.map((c) => (
-                    <CelulaRecente key={c.chave} nota={n} coluna={c} />
+                    <CelulaRecente key={c.chave} nota={n} coluna={c} larguras={larguras} />
                   ))}
                 </tr>
               ))}

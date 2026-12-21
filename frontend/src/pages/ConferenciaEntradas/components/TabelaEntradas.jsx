@@ -1,18 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { formatarValor, ordenar, alinhar, proximaOrdem } from '../utils/colunas';
-import { CabecalhoOrdenavel, Variacao } from './ui';
+import { CabecalhoOrdenavel, ConteudoLimitado, Variacao } from './ui';
+import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct_diff', 'pct_custo'];
 
 export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteAumento = 0 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
+  const { larguras, definir } = useLarguras('produto');
   const linhas = useMemo(() => ordenar(entradas, ordem.chave, ordem.direcao), [entradas, ordem]);
 
   return (
     <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
-      <table className="w-full text-[13px] text-zinc-300 border-collapse">
+      <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%', ...estiloLarguras(larguras) }}>
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>
             {colunas.map((col) => (
@@ -21,6 +23,8 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                 coluna={col}
                 ordem={ordem}
                 onOrdenar={(chave) => setOrdem((o) => proximaOrdem(o, chave))}
+                larguraSalva={larguras[col.chave]}
+                onLargura={(px) => definir(col.chave, px)}
               />
             ))}
           </tr>
@@ -58,7 +62,7 @@ export default function TabelaEntradas({ entradas, colunas, onAbrirNota, limiteA
                       }`}
                       title={col.chave === 'Fornecedor' ? e.Fornecedor : undefined}
                     >
-                      {col.chave === 'Fornecedor' ? <span className="block max-w-[280px] truncate">{conteudo}</span> : conteudo}
+                      <ConteudoLimitado chave={col.chave} larguras={larguras}>{conteudo}</ConteudoLimitado>
                     </td>
                   );
                 })}

@@ -2,6 +2,7 @@ import {
   COLUNAS_PADRAO, CORES_PADRAO, LIMITE_AUMENTO_LISTA_PADRAO, TABELAS, TAMANHO_MAXIMO_ROTULO,
 } from './colunas';
 import { normalizarIndicadores } from './indicadores';
+import { normalizarLarguras } from './larguras';
 
 /**
  * Preferências do módulo.
@@ -128,6 +129,8 @@ export function normalizar(bruto = {}) {
       nota: normalizarIndicadores(bruto.indicadores?.nota, 'nota'),
       produto: normalizarIndicadores(bruto.indicadores?.produto, 'produto'),
     },
+    // Largura das colunas arrastada pelo usuário em cada tabela
+    larguras: normalizarLarguras(bruto.larguras),
     cores,
     recentes,
     limite_aumento_lista: Number.isFinite(limite) && limite >= 0 ? limite : LIMITE_AUMENTO_LISTA_PADRAO,

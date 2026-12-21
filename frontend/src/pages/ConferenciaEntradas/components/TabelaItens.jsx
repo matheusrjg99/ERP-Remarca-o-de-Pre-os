@@ -3,7 +3,8 @@ import { TrendingUp } from 'lucide-react';
 import {
   formatarValor, corDaLinha, ordenar, alinhar, proximaOrdem, custoSubiu,
 } from '../utils/colunas';
-import { BadgeDisponibilidade, CabecalhoOrdenavel, Variacao } from './ui';
+import { BadgeDisponibilidade, CabecalhoOrdenavel, ConteudoLimitado, Variacao } from './ui';
+import { estiloLarguras, useLarguras } from '../utils/larguras';
 import { PROPS_ROLAGEM } from '../utils/recolher';
 
 const NUMERICOS = ['moeda', 'num', 'inteiro', 'pct', 'pct_diff', 'pct_custo'];
@@ -38,7 +39,7 @@ function renderizar(item, col, { cores, limiteAumento, podeAbrir, aoAbrir }) {
 }
 
 const LinhaItem = memo(function LinhaItem({
-  item, idx, colunas, cores, limiteAumento, cor, marcado, comSelecao, podeAbrir, aoAlternar, aoAbrir,
+  item, idx, colunas, larguras, cores, limiteAumento, cor, marcado, comSelecao, podeAbrir, aoAlternar, aoAbrir,
 }) {
   const ctx = { cores, limiteAumento, podeAbrir, aoAbrir };
   return (
@@ -73,10 +74,7 @@ const LinhaItem = memo(function LinhaItem({
           } ${col.chave === 'DESCRICAO' ? 'text-zinc-100' : ''}`}
           title={col.chave === 'DESCRICAO' ? item.DESCRICAO : undefined}
         >
-          {/* Célula de tabela ignora largura máxima: o limite vai no conteúdo */}
-          {col.chave === 'DESCRICAO'
-            ? <span className="block max-w-[420px] truncate">{renderizar(item, col, ctx)}</span>
-            : renderizar(item, col, ctx)}
+          <ConteudoLimitado chave={col.chave} larguras={larguras}>{renderizar(item, col, ctx)}</ConteudoLimitado>
         </td>
       ))}
     </tr>
@@ -87,6 +85,7 @@ export default function TabelaItens({
   itens, colunas, cores, limiteAumento, onAbrirProduto, selecionados, onAlternar, onAlternarTodos,
 }) {
   const [ordem, setOrdem] = useState({ chave: null, direcao: 'asc' });
+  const { larguras, definir } = useLarguras('nota');
   const linhas = useMemo(() => ordenar(itens, ordem.chave, ordem.direcao), [itens, ordem]);
   const comSelecao = !!onAlternar;
   // As funções do painel mudam a cada desenho; as linhas recebem versões fixas
@@ -106,7 +105,7 @@ export default function TabelaItens({
 
   return (
     <div {...PROPS_ROLAGEM} className="flex-1 min-h-0 overflow-auto custom-scrollbar">
-      <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%' }}>
+      <table className="text-[13px] text-zinc-300 border-collapse" style={{ minWidth: '100%', ...estiloLarguras(larguras) }}>
         <thead className="sticky top-0 z-10 bg-zinc-900">
           <tr>
             {comSelecao && (
@@ -126,6 +125,8 @@ export default function TabelaItens({
                 key={col.chave}
                 coluna={col}
                 largura={col.largura}
+                larguraSalva={larguras[col.chave]}
+                onLargura={(px) => definir(col.chave, px)}
                 ordem={ordem}
                 onOrdenar={(chave) => setOrdem((o) => proximaOrdem(o, chave))}
               />
@@ -139,6 +140,7 @@ export default function TabelaItens({
               item={item}
               idx={idx}
               colunas={colunas}
+              larguras={larguras}
               cores={cores}
               limiteAumento={limiteAumento}
               cor={corDaLinha(item, cores)}

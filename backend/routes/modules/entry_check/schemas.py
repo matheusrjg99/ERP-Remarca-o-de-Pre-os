@@ -164,3 +164,8 @@ class PreferenciasModulo(BaseModel):
     tabelas: Optional[Dict[Literal["produto", "fornecedores", "recentes"], PreferenciasTabela]] = None
     # Cartões do painel de detalhamento de cada visão, na ordem do usuário
     indicadores: Optional[Dict[Literal["nota", "produto"], List[PreferenciaIndicador]]] = None
+    # Largura (px) das colunas arrastadas pelo usuário em cada tabela; ausente = conteúdo inteiro
+    larguras: Optional[Dict[
+        Literal["nota", "produto", "fornecedores", "recentes"],
+        Dict[Annotated[str, Field(max_length=60)], Annotated[int, Field(ge=40, le=3000)]],
+    ]] = None

@@ -1,6 +1,8 @@
 import React from 'react';
 import { ArrowUp, ArrowDown, ChevronsUpDown, Settings2, SlidersHorizontal } from 'lucide-react';
 import { LIMITE_DIF_MKP, formatarValor, corDaLinha, alinhar } from '../utils/colunas';
+import { escalaDe } from '@/hooks/useTamanhoFonte';
+import { LARGURA_MAXIMA, LARGURA_MINIMA, estiloCabecalho, estiloConteudo, variavelLargura } from '../utils/larguras';
 
 /** Bloco de indicador: rótulo pequeno, valor grande, detalhe opcional */
 export function Kpi({ rotulo, valor, detalhe, tom = 'neutro', cor, onClick, ativo, title }) {
@@ -63,23 +65,100 @@ export function Variacao({ valor, limite = LIMITE_DIF_MKP, subirEhRuim = false }
 }
 
 /** Cabeçalho de coluna clicável para ordenar */
-export function CabecalhoOrdenavel({ coluna, ordem, onOrdenar, largura }) {
+/**
+ * Borda arrastável do cabeçalho: muda a largura da coluna.
+ * Duplo clique volta a mostrar o conteúdo inteiro.
+ * Durante o arraste só a variável CSS da tabela muda (sem redesenhar as linhas);
+ * ao soltar, a largura é gravada nas preferências.
+ */
+export function AlcaLargura({ chave, rotulo, larguraSalva, onLargura }) {
+  const iniciar = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const th = e.currentTarget.parentElement;
+    const tabela = th.closest('table');
+    // Com a letra ampliada (zoom), o mouse anda em px da tela e a largura é em px do CSS
+    const escala = escalaDe(th);
+    const inicioX = e.clientX;
+    const inicio = larguraSalva ?? th.offsetWidth;
+    const variavel = variavelLargura(chave);
+    let atual = inicio;
+    let gravouInicio = larguraSalva != null;
+    const mover = (ev) => {
+      atual = Math.min(LARGURA_MAXIMA, Math.max(LARGURA_MINIMA, Math.round(inicio + (ev.clientX - inicioX) / escala)));
+      if (!gravouInicio) {
+        // Primeira vez: a coluna passa a ter largura própria e as células a respeitá-la
+        gravouInicio = true;
+        onLargura(atual);
+      }
+      tabela.style.setProperty(variavel, `${atual}px`);
+    };
+    const soltar = () => {
+      document.removeEventListener('mousemove', mover);
+      document.removeEventListener('mouseup', soltar);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (atual !== inicio) onLargura(atual);
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('mousemove', mover);
+    document.addEventListener('mouseup', soltar);
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Largura da coluna ${rotulo}`}
+      title="Arraste para mudar a largura · duplo clique mostra o conteúdo inteiro"
+      onMouseDown={iniciar}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (larguraSalva != null) onLargura(null);
+      }}
+      className="group/alca absolute top-0 bottom-0 -right-1 w-2.5 cursor-col-resize z-20"
+    >
+      <span className="absolute right-1 top-1/4 bottom-1/4 w-px bg-zinc-700/70 group-hover/alca:bg-blue-500 group-hover/alca:top-0 group-hover/alca:bottom-0 transition-all" />
+    </div>
+  );
+}
+
+/** Conteúdo da célula: inteiro, ou cortado com reticências se o usuário estreitou a coluna */
+export function ConteudoLimitado({ chave, larguras, children }) {
+  if (larguras[chave] == null) return children;
+  return (
+    <span className="block truncate" style={estiloConteudo(chave)}>
+      {children}
+    </span>
+  );
+}
+
+export function CabecalhoOrdenavel({ coluna, ordem, onOrdenar, largura, larguraSalva, onLargura }) {
   const ativa = ordem.chave === coluna.chave;
   const Icone = !ativa ? ChevronsUpDown : ordem.direcao === 'asc' ? ArrowUp : ArrowDown;
+  const limitada = larguraSalva != null;
   return (
     <th
-      style={largura ? { minWidth: largura } : undefined}
-      className={`px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider border-b border-zinc-800 whitespace-nowrap select-none ${alinhar[coluna.alinhamento]}`}
+      style={estiloCabecalho(coluna.chave, larguraSalva, largura)}
+      className={`relative px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider border-b border-zinc-800 whitespace-nowrap select-none ${alinhar[coluna.alinhamento]}`}
     >
       <button
         onClick={() => onOrdenar(coluna.chave)}
-        className={`inline-flex items-center gap-1 hover:text-zinc-200 transition-colors ${
+        style={limitada ? estiloConteudo(coluna.chave) : undefined}
+        title={limitada ? coluna.rotulo : undefined}
+        className={`inline-flex items-center gap-1 hover:text-zinc-200 transition-colors ${limitada ? 'overflow-hidden' : ''} ${
           ativa ? 'text-zinc-200' : 'text-zinc-500'
         } ${coluna.alinhamento === 'right' ? 'flex-row-reverse' : ''}`}
       >
-        {coluna.rotulo}
-        <Icone size={11} className={ativa ? 'text-blue-400' : 'opacity-40'} />
+        <span className={limitada ? 'truncate' : undefined}>{coluna.rotulo}</span>
+        <Icone size={11} className={`flex-shrink-0 ${ativa ? 'text-blue-400' : 'opacity-40'}`} />
       </button>
+      {onLargura && (
+        <AlcaLargura chave={coluna.chave} rotulo={coluna.rotulo} larguraSalva={larguraSalva} onLargura={onLargura} />
+      )}
     </th>
   );
 }

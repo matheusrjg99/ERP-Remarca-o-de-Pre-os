@@ -22,6 +22,7 @@ import { AMBIENTE_REMARCACAO } from './utils/colunas';
 import {
   normalizar, lerLocal, gravarLocal, servidorVazio, comRecente, colunasDe, configDe, OUTRAS_TABELAS,
 } from './utils/preferencias';
+import { LargurasContext } from './utils/larguras';
 import { TABELAS } from './utils/colunas';
 
 const BASES = [
@@ -144,6 +145,14 @@ export default function ConferenciaEntradas({ onLogout }) {
     entryCheckService
       .salvarPreferencias(parcial)
       .catch((err) => logError('Não foi possível salvar preferências no servidor.', err));
+  };
+
+  // Largura de coluna arrastada no cabeçalho (px), ou null para voltar ao conteúdo inteiro
+  const definirLargura = (tabela, chave, px) => {
+    const daTabela = { ...prefs.larguras[tabela] };
+    if (px == null) delete daTabela[chave];
+    else daTabela[chave] = px;
+    atualizarPrefs({ ...prefs, larguras: { ...prefs.larguras, [tabela]: daTabela } }, ['larguras']);
   };
 
   const lembrar = (m, valor) => atualizarPrefs(comRecente(prefs, m, valor), ['recentes']);
@@ -396,6 +405,7 @@ export default function ConferenciaEntradas({ onLogout }) {
       className="bg-[#09090b] h-[calc(100vh/var(--escala,1))] flex flex-col text-zinc-300 font-sans selection:bg-blue-500/30"
       style={estiloEscala(fonte)}
     >
+      <LargurasContext.Provider value={{ larguras: prefs.larguras, definir: definirLargura }}>
       <RecolherContext.Provider value={recolhido && temTabela}>
       {/* NAVBAR UNIFICADA (some com a busca ao rolar a tabela) */}
       <Recolhivel className="flex-shrink-0 relative z-20">
@@ -725,6 +735,7 @@ export default function ConferenciaEntradas({ onLogout }) {
           onClose={() => setModalPersonalizar(null)}
         />
       )}
+      </LargurasContext.Provider>
     </div>
   );
 }
